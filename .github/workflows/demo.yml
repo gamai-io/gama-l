@@ -1,0 +1,11 @@
+name: demo
+on: [push, pull_request]
+jobs:
+  invoice-task:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: One everyday task, with proof
+        run: ./demo/demo.sh
