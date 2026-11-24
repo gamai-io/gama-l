@@ -6,9 +6,43 @@ transpiler. It is a **core subset** of `SPEC_2.0.md`; the rest is still roadmap.
 ## Run
 
 ```bash
-python3 gamal2.py run examples/invoice.gm
-python3 gamal2.py check examples/invoice.gm
-python3 gamal2.py test
+pip install gama-l
+
+printf 'print "Zdravo iz GAMA-L 2"\n' > hello.gm
+gama-l run hello.gm            # Zdravo iz GAMA-L 2
+gama-l check hello.gm          # OK
+```
+
+### Quickstart (60 seconds): a provable computation
+
+`prove` records a value in a hash-chained ledger; `verify` recomputes it. No
+network, no database — the receipt is the point.
+
+```bash
+cat > proof.gm <<'EOF'
+let total = 117.00
+prove invoice = { invoice: "MOCK-2026-001", count: 1, total: total }
+print invoice
+verify invoice
+EOF
+
+gama-l run proof.gm
+```
+
+```
+{"name": "invoice", "value": {...}, "sha256": "c6b3c72a...", "prev": "GENESIS", "id": "c6b3c72a0722537d", ...}
+{"ok": true, "expected": "c6b3c72a...", "errors": []}
+```
+
+Change `total` and the `sha256` changes — that is what makes the proof usable in
+an audit trail.
+
+Other entry points:
+
+```bash
+gama-l test                    # conformance suite
+gama-l doctor                  # environment check
+gama-l fmt --check hello.gm    # exit 1 if the file is not formatted
 ```
 
 ## Package manager (local + git)

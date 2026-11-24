@@ -1,6 +1,6 @@
 include LICENSE
 include README.md
-recursive-include examples *.gm
+recursive-include examples *.gm *.sh
 prune tests
 prune .github
 global-exclude *.pyc __pycache__ *.log
