@@ -22,3 +22,14 @@ REPORT_*.md   THE "what is where" REPORT (start here!)
 4. `gama-os/builder/gama-os.sh` — build every OS role (kiosk/terminal/pro/node).
 
 > Licensed under Apache-2.0. © 2026 gamAI.
+
+## Demo: one everyday task, with proof
+
+Two runs of the same task, unedited: `check` → `run` (writes a sha256 receipt) → `verify` returns
+`ok: true`; the second run produces the identical hash. No network, no keys.
+
+![GAMA-L invoice task](demo/screenshot.png)
+
+- transcript: [`demo/transcript.txt`](demo/transcript.txt)
+- rerun it yourself: `./demo/demo.sh` (also runs in CI: `.github/workflows/demo.yml`)
+- honest scope: the table is a built-in four-row mock, not a customer database

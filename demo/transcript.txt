@@ -1,0 +1,33 @@
+Script started on 2026-11-23 23:18:21+01:00 [COMMAND="./demo.sh" <not executed on terminal>]
+GAMA-L 2.0 — invoice task: SQL -> filter -> proof -> verify
+host: vmi3557242 | 2026-11-23T22:18:21Z | python 3.12.3
+
+--- source (/root/work/gama-lang/gama-lang/v2/examples/invoice.gm) ---
+# GAMA-L 2.0 core demo: SQL table -> pipe -> proof
+let rows = sql("select konto, naziv, mjesto, neto from customers")
+let sarajevo = rows | filter mjesto == "Sarajevo" | select konto, naziv
+let n = sarajevo | count
+print n
+
+let total = 117.00
+prove invoice = { invoice: "MOCK-2026-001", count: n, total: total }
+print invoice
+verify invoice
+
+[1;36m$ gama-lang check examples/invoice.gm[0m
+OK
+rc=0  (328 ms)
+
+[1;36m$ gama-lang run examples/invoice.gm[0m
+1
+{"name": "invoice", "value": {"invoice": "MOCK-2026-001", "count": 1, "total": "117.00"}, "sha256": "c6b3c72a0722537dcf399557ecf39c08ab34b3769e57e7f1faab1b967025e50a", "prev": "GENESIS", "id": "c6b3c72a0722537d", "ts": 1795472301.9478786}
+{"ok": true, "expected": "c6b3c72a0722537dcf399557ecf39c08ab34b3769e57e7f1faab1b967025e50a", "errors": []}
+rc=0  (255 ms)
+
+[1;36m$ gama-lang run examples/invoice.gm   # second run: same record -> same sha256[0m
+{"ok": true, "expected": "c6b3c72a0722537dcf399557ecf39c08ab34b3769e57e7f1faab1b967025e50a", "errors": []}
+rc=0  (309 ms)
+
+note: the sha256 above is the proof record; "verify" recomputes it and prints ok:true.
+
+Script done on 2026-11-23 23:18:22+01:00 [COMMAND_EXIT_CODE="0"]
