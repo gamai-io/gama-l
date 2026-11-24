@@ -8,6 +8,12 @@ import tempfile
 from pathlib import Path
 import unittest
 
+V2 = Path(__file__).resolve().parents[1]
+
+
+def gamal(*args: str) -> list[str]:
+    return [sys.executable, str(V2 / "gamal2.py"), *args]
+
 PROOF = """let total = 117.00
 prove invoice = { invoice: "MOCK-2026-001", count: 1, total: total }
 print invoice
@@ -19,7 +25,7 @@ def run_source(code: str) -> list[dict]:
     with tempfile.TemporaryDirectory() as td:
         p = Path(td) / "x.gm"
         p.write_text(code)
-        out = subprocess.run([sys.executable, "-m", "gamal2", "run", str(p)],
+        out = subprocess.run(gamal("run", str(p)),
                              capture_output=True, text=True, timeout=60)
         assert out.returncode == 0, out.stderr
         return [json.loads(l) for l in out.stdout.splitlines() if l.strip().startswith("{")]
@@ -30,7 +36,7 @@ class Quickstart(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "h.gm"
             p.write_text('print "Zdravo iz GAMA-L 2"\n')
-            out = subprocess.run([sys.executable, "-m", "gamal2", "run", str(p)],
+            out = subprocess.run(gamal("run", str(p)),
                                  capture_output=True, text=True, timeout=60)
             self.assertEqual(out.returncode, 0, out.stderr)
             self.assertEqual(out.stdout.strip(), "Zdravo iz GAMA-L 2")
@@ -39,7 +45,7 @@ class Quickstart(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "h.gm"
             p.write_text('print "x"\n')
-            out = subprocess.run([sys.executable, "-m", "gamal2", "check", str(p)],
+            out = subprocess.run(gamal("check", str(p)),
                                  capture_output=True, text=True, timeout=60)
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 
