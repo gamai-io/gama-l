@@ -3,6 +3,9 @@
 This is a real parser + static checker + tree-walking interpreter, not the old
 transpiler. It is a **core subset** of `SPEC_2.0.md`; the rest is still roadmap.
 
+> **Start here if you are new:** [`gama-mandate`](https://pypi.org/project/gama-mandate/) — sign a business commitment, execute it once, prove it offline.
+> This package is one piece of the same stack: `gama-mandate` (commitments) · `gamai-trust` (verify claims) · `gamai-guard` (injection) · `gamai-plugins` (policy, sandbox, team) · `gama-l` (provable computation).
+
 ## Run
 
 ```bash
