@@ -4,11 +4,23 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gama-l"
-version = "2.0.0"
+version = "2.0.1"
 description = "GAMA-L 2.0 core language: parser, type/effect checker, interpreter and LSP."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { file = "LICENSE" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{name = "Renato Šuster", email = "renato@gamatrade.ba"}]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+  "Topic :: Software Development :: Interpreters",
+]
+
+[project.urls]
+Homepage = "https://github.com/gamai-io/gama-lang"
+Repository = "https://github.com/gamai-io/gama-lang"
+Issues = "https://github.com/gamai-io/gama-lang/issues"
 
 [project.scripts]
 gama-l = "gama_cli:main"
