@@ -27,7 +27,7 @@ jobs:
       - name: Refuse committed credentials
         run: |
           if grep -rInE "(password|passwd|pwd)\s*=\s*['\"][^'\"]{4,}['\"]|REDACTED|REDACTED" \
-               --include='*.py' --include='*.sh' --include='*.md' . ; then
+               --include='*.py' --include='*.sh' --include='*.md' --exclude=ci.yml . ; then
             echo "a credential is committed"; exit 1
           fi
       - name: Validate VS Code JSON
