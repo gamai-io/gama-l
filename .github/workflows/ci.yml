@@ -24,6 +24,12 @@ jobs:
       - name: Doctor (JSON)
         working-directory: gama-lang/v2
         run: python3 gamal2.py doctor --json
+      - name: Refuse committed credentials
+        run: |
+          if grep -rInE "(password|passwd|pwd)\s*=\s*['\"][^'\"]{4,}['\"]|REDACTED|REDACTED" \
+               --include='*.py' --include='*.sh' --include='*.md' . ; then
+            echo "a credential is committed"; exit 1
+          fi
       - name: Validate VS Code JSON
         run: |
           python3 -m json.tool gama-lang/v2/vscode/package.json > /dev/null

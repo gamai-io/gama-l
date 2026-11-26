@@ -58,10 +58,20 @@ def ask(prompt, model="local", system=""):
         return f"[AI error: {e}]"
 
 # ---------- SQL (erp/mp*) ----------
-def sql(query, db="erp"):
+# Credentials come from the environment. Nothing is hardcoded: this file is in a
+# public repository, and a committed password is a leaked password.
+def sql(query, db=None):
     import pymssql
-    conn = pymssql.connect(server="sql.example.invalid", port=1433, user="sa",
-                           password="REDACTED", database=db, charset="utf8", tds_version="7.0")
+    server = os.environ.get("GAMAL_SQL_SERVER", "")
+    user = os.environ.get("GAMAL_SQL_USER", "")
+    password = os.environ.get("GAMAL_SQL_PASSWORD", "")
+    if not (server and user and password):
+        raise RuntimeError("set GAMAL_SQL_SERVER, GAMAL_SQL_USER and "
+                           "GAMAL_SQL_PASSWORD (never commit them)")
+    conn = pymssql.connect(server=server, port=int(os.environ.get("GAMAL_SQL_PORT", "1433")),
+                           user=user, password=password,
+                           database=db or os.environ.get("GAMAL_SQL_DB", ""),
+                           charset="utf8", tds_version="7.0")
     cur = conn.cursor(as_dict=True)
     cur.execute(query)
     rows = cur.fetchall()
@@ -73,11 +83,19 @@ def notify(kind, to, subject, body, attach=None):
     if kind == "email":
         import smtplib
         from email.mime.text import MIMEText
+        host = os.environ.get("GAMAL_SMTP_HOST", "")
+        user = os.environ.get("GAMAL_SMTP_USER", "")
+        password = os.environ.get("GAMAL_SMTP_PASSWORD", "")
+        sender = os.environ.get("GAMAL_SMTP_FROM", user)
+        if not (host and user and password):
+            raise RuntimeError("set GAMAL_SMTP_HOST, GAMAL_SMTP_USER and "
+                               "GAMAL_SMTP_PASSWORD (never commit them)")
         msg = MIMEText(body, "plain", "utf-8")
-        msg["Subject"] = subject; msg["From"] = "support@gamai.io"; msg["To"] = to
-        s = smtplib.SMTP("gamai.io", 26); s.starttls()
-        s.login("support@gamai.io", "REDACTED")
-        s.sendmail("support@gamai.io", [to], msg.as_string())
+        msg["Subject"] = subject; msg["From"] = sender; msg["To"] = to
+        s = smtplib.SMTP(host, int(os.environ.get("GAMAL_SMTP_PORT", "587")))
+        s.starttls()
+        s.login(user, password)
+        s.sendmail(sender, [to], msg.as_string())
         s.quit()
         return f"email->{to}"
     return f"notify({kind})->{to}"
