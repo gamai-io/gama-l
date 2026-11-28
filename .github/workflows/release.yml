@@ -96,8 +96,10 @@ jobs:
       # never set it, so the default path is artifacts-only. Secrets are read
       # through `env` because the `secrets` context is not available in step
       # `if` conditions.
-      - name: Publish wheel to PyPI (opt-in, OIDC trusted publishing)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true }}
+      - name: Publish wheel to PyPI (OIDC trusted publishing)
+        # a tag is the release signal for us too: OIDC needs no secret, so there is nothing to
+        # protect by hiding it behind a manual flag
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish == true) }}
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
         with:
           # release.py's deterministic source archive is not a PEP 517 sdist
