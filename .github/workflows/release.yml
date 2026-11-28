@@ -93,16 +93,16 @@ jobs:
       # never set it, so the default path is artifacts-only. Secrets are read
       # through `env` because the `secrets` context is not available in step
       # `if` conditions.
-      - name: Publish wheel to PyPI (opt-in, requires PYPI_API_TOKEN)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true && env.PYPI_API_TOKEN != '' }}
-        env:
-          TWINE_USERNAME: __token__
-          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
-        run: |
+      - name: Publish wheel to PyPI (opt-in, OIDC trusted publishing)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true }}
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+        with:
           # release.py's deterministic source archive is not a PEP 517 sdist
           # (no PKG-INFO) and is intentionally not uploaded. The wheel is the
           # publishable artifact.
-          python -m twine upload --skip-existing "${{ runner.temp }}"/dist/*.whl
+          packages-dir: ${{ runner.temp }}/dist
+          attestations: true
+          skip-existing: true
 
       - name: Publish VS Code extension (opt-in, requires VSCE_PAT)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true && env.VSCE_PAT != '' }}
