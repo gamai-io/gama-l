@@ -56,7 +56,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install build and verification tooling
-        run: python -m pip install --upgrade pip setuptools wheel twine pyyaml
+        run: python -m pip install --upgrade pip && python -m pip install "setuptools==78.1.0" wheel twine pyyaml
 
       - name: Install VS Code extension packaging tool
         run: |
@@ -114,6 +114,42 @@ jobs:
           packages-dir: pypi-dist
           attestations: true
           skip-existing: true
+
+      - name: Verify the published wheel byte-for-byte
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish == true) }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, subprocess, sys, time, urllib.request
+          version = re.search(r'^version = "([^"]+)"',
+                              pathlib.Path("gama-lang/v2/pyproject.toml").read_text(), re.M).group(1)
+          url = "https://pypi.org/pypi/gama-l/%s/json" % version
+          remote = None
+          for _ in range(20):
+              try:
+                  data = json.load(urllib.request.urlopen(url, timeout=20))
+                  remote = {f["filename"]: f["digests"]["sha256"] for f in data.get("urls") or []}
+                  if remote:
+                      break
+              except Exception:
+                  pass
+              time.sleep(15)
+          if not remote:
+              sys.exit("PyPI did not serve gama-l %s in 5 minutes" % version)
+          out = pathlib.Path("/tmp/verify-dist")
+          subprocess.run([sys.executable, "release.py", "build", "--out", str(out),
+                          "--force"], cwd="gama-lang/v2", check=True,
+                         stdout=subprocess.DEVNULL)
+          bad = 0
+          for path in sorted(out.glob("*.whl")):
+              here = hashlib.sha256(path.read_bytes()).hexdigest()
+              there = remote.get(path.name)
+              ok = here == there
+              bad += 0 if ok else 1
+              print("%-8s %s\n         local %s\n         pypi  %s"
+                    % ("ok" if ok else "MISMATCH", path.name, here, there))
+          print("gama-l %s: %d file(s) differ" % (version, bad))
+          sys.exit(1 if bad else 0)
+          PY
 
       - name: Publish VS Code extension (opt-in, requires VSCE_PAT)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true && env.VSCE_PAT != '' }}
