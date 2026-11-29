@@ -25,6 +25,14 @@ LSP_API = ("main", "completion", "hover", "definition", "references", "document_
 
 
 def _examples_dir(root: pathlib.Path) -> pathlib.Path:
+    # a wheel install has no source tree: the examples ship inside gama_l_examples
+    try:
+        import gama_l_examples
+        packaged = gama_l_examples.directory()
+        if any(packaged.glob("*.gm")):
+            return packaged
+    except ImportError:
+        pass
     for candidate in (root / "examples",
                       root / "gama-lang" / "v2" / "examples"):
         if candidate.is_dir():

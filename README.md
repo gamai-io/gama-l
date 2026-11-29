@@ -13,7 +13,7 @@
 > | `gamai-guard` | `pip install gamai-guard` | prompt-injection filter: lexical + multilingual embeddings, `block` / `advise` bands |
 > | `sigil-profile` | `pip install sigil-profile` | proof-carrying execution profile over MCP/A2A: gate, verify, anchor |
 > | `proofgate-runtime` | `pip install proofgate-runtime` | small claim-verification and signed-receipt core |
-> | `gama-l` | `pip install gama-l` | a small language with types, effects and proofs |
+> | `gama-l` | `pip install gama-l` | a small language with types, effects and hash-chained receipts (HMAC, not public-key signatures) |
 > | `gamai-trust` | `pip install gamai-trust` | trust marketplace and managed policy evaluation |
 > | `gamai-plugins` | `pip install gamai-plugins` | MCP plugins: policy, sandbox, team |
 >
@@ -21,15 +21,17 @@
 > README says what it does not claim.
 <!-- STACK:END -->
 
-# GAMA-L + GAMA-OS — AI-native programming language + own OS line
+# GAMA-L 2.0 — a small language with types, effects and hash-chained receipts
 
-Our **polymorphic programming paradigm** where **AI is built into the language**
-(not a library — a keystone) + an **OS product line** that turns existing
-machines into AI-native terminals of our network.
+The language has types, effects, an interpreter, a formatter, an LSP and a small package manager. It also
+ships a **hash-chained receipt** (`prove`/`verify`): SHA-256 over the payload with a `prev` link and an
+optional HMAC — integrity, not a public-key signature. An earlier version of this file called that "proofs"
+and called the kiosk installer an "OS product line"; both claims were wrong and are corrected here
+(audit, 2026-11-29).
 
 ```
 gama-lang/    GAMA-L: v2/ implemented 2.0 core; v0.1 transpiler is reference only
-gama-os/      GAMA-OS: branded Linux appliance line (v0.1 scaffold, 2.0 roadmap in gama-os/ROADMAP_2.0.md)
+gama-os/      an experiment: a kiosk installer script (not an OS, not part of the gama-l product)
 REPORT_*.md   THE "what is where" REPORT (start here!)
 ```
 
@@ -38,11 +40,11 @@ REPORT_*.md   THE "what is where" REPORT (start here!)
 2. `gama-lang/gamal.py` — transpiler (GAMA-L → Python).
 3. `gama-lang/v2/gamal2.py` — executable 2.0 core (parser + type/effect checker + interpreter).
 4. `gama-lang/v2/examples/invoice.gm` — SQL → pipe → `prove` → `verify` demo.
-4. `gama-os/builder/gama-os.sh` — build every OS role (kiosk/terminal/pro/node).
+4. `gama-os/builder/gama-os.sh` — the experiment's install script, kept for reference only.
 
 > Licensed under Apache-2.0. © 2026 gamAI.
 
-## Demo: one everyday task, with proof
+## Demo: one everyday task, with a receipt you can re-check
 
 Two runs of the same task, unedited: `check` → `run` (writes a sha256 receipt) → `verify` returns
 `ok: true`; the second run produces the identical hash. No network, no keys.

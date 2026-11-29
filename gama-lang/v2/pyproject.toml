@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gama-l"
-version = "2.0.10"
+version = "2.0.11"
 description = "GAMA-L 2.0 core language: parser, type/effect checker, interpreter and LSP."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -31,3 +31,10 @@ gama-release = "release:main"
 
 [tool.setuptools]
 py-modules = ["gamal2", "gama_lsp", "gama_cli", "gama_fmt", "gama_doctor", "gama_mail", "gama_registry", "gama_registry_server", "gama_ai", "gama_ir", "gama_ledger", "release"]
+packages = ["gama_l_examples"]
+
+# the wheel shipped no examples, so `gama-l run examples/hello.gm` could not work from a PyPI install and
+# `gama-l doctor` reported FAIL (audit, 2026-11-29). They now travel with the package and `gama-l examples`
+# writes them out.
+[tool.setuptools.package-data]
+gama_l_examples = ["*.gm"]

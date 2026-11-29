@@ -11,7 +11,7 @@
 > | `gamai-guard` | `pip install gamai-guard` | prompt-injection filter: lexical + multilingual embeddings, `block` / `advise` bands |
 > | `sigil-profile` | `pip install sigil-profile` | proof-carrying execution profile over MCP/A2A: gate, verify, anchor |
 > | `proofgate-runtime` | `pip install proofgate-runtime` | small claim-verification and signed-receipt core |
-> | `gama-l` | `pip install gama-l` | a small language with types, effects and proofs |
+> | `gama-l` | `pip install gama-l` | a small language with types, effects and hash-chained receipts (HMAC, not public-key signatures) |
 > | `gamai-trust` | `pip install gamai-trust` | trust marketplace and managed policy evaluation |
 > | `gamai-plugins` | `pip install gamai-plugins` | MCP plugins: policy, sandbox, team |
 >

@@ -6323,6 +6323,24 @@ def ir_main(argv):
 # ------------------------------------------------------------------ CLI
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "examples":
+        # `gama-l run examples/hello.gm` is the first line of the README; a wheel has no examples/ dir, so
+        # this writes them out instead of letting the quickstart fail
+        import argparse as _ap
+        import pathlib as _pl
+        import shutil as _sh
+        import gama_l_examples
+        parser = _ap.ArgumentParser(prog="gama-l examples")
+        parser.add_argument("--out", default="examples")
+        args = parser.parse_args(argv[1:])
+        target = _pl.Path(args.out)
+        target.mkdir(parents=True, exist_ok=True)
+        copied = 0
+        for source in sorted(gama_l_examples.directory().glob("*.gm")):
+            _sh.copyfile(source, target / source.name)
+            copied += 1
+        print("wrote %d examples to %s" % (copied, target))
+        return 0
     if argv and argv[0] == "doctor":
         import gama_doctor
         return gama_doctor.main(argv[1:])
@@ -6334,7 +6352,7 @@ def main(argv=None):
     if argv and argv[0] == "ir":
         return ir_main(argv[1:])
     ap = argparse.ArgumentParser(prog="gamal2")
-    ap.add_argument("cmd", choices=["run", "check", "fmt", "test", "lsp", "doctor"], nargs="?", default="run")
+    ap.add_argument("cmd", choices=["run", "check", "fmt", "test", "lsp", "doctor", "examples"], nargs="?", default="run")
     ap.add_argument("file", nargs="?")
     ap.add_argument("--interactive", action="store_true")
     ap.add_argument("--check", action="store_true",
