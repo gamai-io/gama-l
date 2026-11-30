@@ -102,15 +102,21 @@ jobs:
           mkdir -p pypi-dist
           cp "${{ runner.temp }}"/dist/*.whl pypi-dist/
 
+      # 2.0.11 shipped a wheel only, while the README said a PyPI-compatible sdist exists; a buyer could not
+      # download the source from the package page. This builds the PEP 517 sdist next to the deterministic wheel.
+      - name: Build the source distribution
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish == true) }}
+        run: |
+          python3 -m pip install --disable-pip-version-check build
+          cd gama-lang/v2 && python3 -m build --sdist --outdir "$GITHUB_WORKSPACE/pypi-dist"
+
       - name: Publish wheel to PyPI (OIDC trusted publishing)
         # a tag is the release signal for us too: OIDC needs no secret, so there is nothing to
         # protect by hiding it behind a manual flag
         if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish == true) }}
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
         with:
-          # release.py's deterministic source archive is not a PEP 517 sdist
-          # (no PKG-INFO) and is intentionally not uploaded. The wheel is the
-          # publishable artifact.
+          # pypi-dist now holds the deterministic wheel and a PEP 517 sdist built from v2.
           packages-dir: pypi-dist
           attestations: true
           skip-existing: true

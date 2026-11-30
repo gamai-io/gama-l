@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.12 — 2026-11-30
+
+- **PyPI shipped a wheel only**, while the README says a PyPI-compatible sdist is built and published. The
+  release workflow now builds the PEP 517 sdist from `v2/` and uploads it next to the deterministic wheel, so
+  the source can be downloaded from the package page.
+- No language change.
+
 ## 2.0.11 — 2026-11-29
 
 **No new language features; the package now does what its README says.**
