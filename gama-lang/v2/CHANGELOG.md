@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.13 — 2026-12-01 (documentation)
+
+- The README's test line said 3470/3470; `python3 -m unittest discover -s tests` runs **3476** and returns OK
+  (measured today, 123.9 s). Documentation only.
+
 ## 2.0.12 — 2026-11-30
 
 - **PyPI shipped a wheel only**, while the README says a PyPI-compatible sdist is built and published. The
