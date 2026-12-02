@@ -53,9 +53,9 @@ gama-lang/
   keywords `sql / ask / remember / recall / notify / wait user`.
 - **`gamal_runtime.py`** — the functions the transpiler calls:
   - `ask(prompt, model)` → ask AI (Oracle semapi → fallback GPU/Ollama GPU)
-  - `sql(query, db)` → SQL on VP2026 (real sales database, sql.example.invalid)
+  - `sql(query, db)` → SQL on an ERP database (host and name removed from the public copy)
   - `remember/recall` → memory in `gamal_mem.json`
-  - `notify(...)` → SMTP mail (gamai.io:26)
+  - `notify(...)` → SMTP mail (host removed from the public copy)
   - `hitl(...)` → `wait user` (ask the user)
   - pipes: `filter / select / sum / map / limit / sort / count`
 
@@ -75,7 +75,7 @@ notify email to: "x@y.ba" subject: "Subject" "Body"     # notification
 ```
 
 ### Proven working (v0.1) — tested live
-- ✅ SQL from the **real VP2026 database**: real customers pulled (A&F D.O.O. Jajce, ...)
+- ✅ SQL from the **real VP2026 database**: real customers pulled (names removed from the public copy)
 - ✅ pipe `select` + `count`
 - ✅ `remember/recall` memory (memory file written)
 - ✅ `ask` → AI answer from GPU GPU / Oracle
