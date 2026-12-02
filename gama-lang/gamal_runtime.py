@@ -30,7 +30,7 @@ def ask(prompt, model="local", system=""):
     try:
         import urllib.request
         body = json.dumps({"message": prompt, "model": model, "system": system}).encode()
-        req = urllib.request.Request("http://10.0.0.1:8080/chat", data=body,
+        req = urllib.request.Request("http://127.0.0.1:8080/chat", data=body,
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=15) as r:
             return json.loads(r.read().decode())["reply"]
