@@ -6,7 +6,7 @@ set -e
 
 ROLE="${1:-kiosk}"
 BRAND="${GAMA_BRAND:-GAMA TRADE}"
-URL="${GAMA_URL:-http://10.0.0.2:9443}"
+URL="${GAMA_URL:-http://127.0.0.1:9443}"
 
 log()  { echo -e "\033[1;32m[GAMA-OS] $*\033[0m"; }
 err()  { echo -e "\033[1;31m[GAMA-OS][ERR] $*\033[0m" >&2; exit 1; }
