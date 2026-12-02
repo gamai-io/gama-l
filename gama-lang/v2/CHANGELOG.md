@@ -1,11 +1,5 @@
 # Changelog
 
-## 2.0.14 — 2026-12-03
-
-- Metadata only: PyPI project links now include the writing (dev.to), X and the site.
-  No code change; numbers identical to 2.0.13. Published through the API-token workflow, so this
-  version carries no PEP 740 attestation; 2.0.13 remains the attested build.
-
 ## 2.0.13 — 2026-12-01 (documentation)
 
 - The README's test line said 3470/3470; `python3 -m unittest discover -s tests` runs **3476** and returns OK
