@@ -18,9 +18,9 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/gamai-io/gama-lang"
-Repository = "https://github.com/gamai-io/gama-lang"
-Issues = "https://github.com/gamai-io/gama-lang/issues"
+Homepage = "https://github.com/gamai-io/gama-l"
+Repository = "https://github.com/gamai-io/gama-l"
+Issues = "https://github.com/gamai-io/gama-l/issues"
 Writing = "https://dev.to/renatoschustdot"
 X = "https://x.com/gamai_io"
 Site = "https://gamai.io"
