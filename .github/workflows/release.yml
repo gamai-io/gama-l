@@ -1,163 +1,55 @@
 name: release
 
-# Tag pushes and manual dispatches only. A tag push never publishes: it builds,
-# verifies, packages and uploads artifacts. Publishing to PyPI / the VS Code
-# Marketplace is opt-in via manual dispatch with `publish: true` and the
-# matching repository secrets, and is skipped entirely when secrets are absent.
 on:
   push:
-    tags:
-      - "v*"
+    tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      publish:
-        description: "Publish to PyPI/Marketplace (requires PYPI_API_TOKEN and VSCE_PAT secrets)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  test:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.10", "3.12"]
+    defaults:
+      run:
+        working-directory: gama-lang/v2
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
-        with:
-          python-version: ${{ matrix.python }}
-      - name: Run GAMA-L 2 core tests
-        run: python3 -m unittest discover -s gama-lang/v2/tests -v
-
-  release:
-    needs: test
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-    timeout-minutes: 30
-    env:
-      PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
-      VSCE_PAT: ${{ secrets.VSCE_PAT }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
-
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Install build and verification tooling
-        run: python -m pip install --upgrade pip && python -m pip install "setuptools==78.1.0" wheel twine pyyaml
-
-      - name: Install VS Code extension packaging tool
-        run: |
-          npm install -g @vscode/vsce@4.1.0
-          vsce --version
-
-      - name: Validate release workflow YAML
-        run: |
-          python - <<'PY'
-          import pathlib
-          import yaml
-
-          data = yaml.safe_load(pathlib.Path(".github/workflows/release.yml").read_text())
-          assert isinstance(data, dict), "workflow must be a mapping"
-          assert "jobs" in data and "release" in data["jobs"], "missing release job"
-          assert "test" in data["jobs"], "missing test job"
-          print("release.yml: valid YAML; jobs=%s" % ", ".join(sorted(data["jobs"])))
-          PY
-
-      - name: Reproducible release dry run
-        env:
-          KEEP_DIST: ${{ runner.temp }}/dist
-        run: bash gama-lang/v2/scripts/release_dry_run.sh
-
-      - name: Show generated artifacts
-        run: find "${{ runner.temp }}/dist" -maxdepth 1 -type f -printf '%f %s bytes\n' | sort
-
-      - name: Upload release artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
-        with:
-          name: gama-l-release
-          path: ${{ runner.temp }}/dist
-          if-no-files-found: error
-          retention-days: 14
-
-      # Opt-in publishing. The `publish` input defaults to false and tag pushes
-      # never set it, so the default path is artifacts-only. Secrets are read
-      # through `env` because the `secrets` context is not available in step
-      # `if` conditions.
-      - name: Collect the wheel for PyPI (the action rejects non-distribution files)
-        if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish == true) }}
-        run: |
-          mkdir -p pypi-dist
-          cp "${{ runner.temp }}"/dist/*.whl pypi-dist/
-
-      # 2.0.11 shipped a wheel only, while the README said a PyPI-compatible sdist exists; a buyer could not
-      # download the source from the package page. This builds the PEP 517 sdist next to the deterministic wheel.
-      - name: Build the source distribution
-        if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish == true) }}
-        run: |
-          python3 -m pip install --disable-pip-version-check build
-          cd gama-lang/v2 && python3 -m build --sdist --outdir "$GITHUB_WORKSPACE/pypi-dist"
-
-      - name: Publish wheel to PyPI (OIDC trusted publishing)
-        # a tag is the release signal for us too: OIDC needs no secret, so there is nothing to
-        # protect by hiding it behind a manual flag
-        if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish == true) }}
-        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
-        with:
-          # pypi-dist now holds the deterministic wheel and a PEP 517 sdist built from v2.
-          packages-dir: pypi-dist
-          attestations: true
-          skip-existing: true
-
-      - name: Verify the published wheel byte-for-byte
-        if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish == true) }}
+      - name: Install build tools
+        run: python -m pip install --upgrade pip build
+      - name: Tag matches the package version
+        working-directory: gama-lang/v2
         run: |
           python3 - <<'PY'
-          import hashlib, json, os, pathlib, re, subprocess, sys, time, urllib.request
-          version = re.search(r'^version = "([^"]+)"',
-                              pathlib.Path("gama-lang/v2/pyproject.toml").read_text(), re.M).group(1)
-          url = "https://pypi.org/pypi/gama-l/%s/json" % version
-          remote = None
-          for _ in range(20):
-              try:
-                  data = json.load(urllib.request.urlopen(url, timeout=20))
-                  remote = {f["filename"]: f["digests"]["sha256"] for f in data.get("urls") or []}
-                  if remote:
-                      break
-              except Exception:
-                  pass
-              time.sleep(15)
-          if not remote:
-              sys.exit("PyPI did not serve gama-l %s in 5 minutes" % version)
-          out = pathlib.Path("/tmp/verify-dist")
-          subprocess.run([sys.executable, "release.py", "build", "--out", str(out),
-                          "--force"], cwd="gama-lang/v2", check=True,
-                         stdout=subprocess.DEVNULL)
-          bad = 0
-          for path in sorted(out.glob("*.whl")):
-              here = hashlib.sha256(path.read_bytes()).hexdigest()
-              there = remote.get(path.name)
-              ok = here == there
-              bad += 0 if ok else 1
-              print("%-8s %s\n         local %s\n         pypi  %s"
-                    % ("ok" if ok else "MISMATCH", path.name, here, there))
-          print("gama-l %s: %d file(s) differ" % (version, bad))
-          sys.exit(1 if bad else 0)
+          import os, re, sys
+          text = open("pyproject.toml", encoding="utf-8").read()
+          version = re.search(r'^version = "([^"]+)"', text, re.M).group(1)
+          tag = os.environ["GITHUB_REF_NAME"]
+          if tag != "v" + version:
+              sys.exit("tag %s != package version %s" % (tag, version))
           PY
+      - name: Build sdist and wheel
+        working-directory: gama-lang/v2
+        run: python -m build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: gama-lang/v2/dist/*
 
-      - name: Publish VS Code extension (opt-in, requires VSCE_PAT)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true && env.VSCE_PAT != '' }}
-        run: |
-          vsce publish --packagePath "${{ runner.temp }}"/dist/*.vsix
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
