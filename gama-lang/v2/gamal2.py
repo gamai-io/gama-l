@@ -6366,10 +6366,31 @@ def main(argv=None):
         print("error: --check/--write are only valid with the 'fmt' command", file=sys.stderr)
         return 2
     if a.cmd == "test":
+        import pathlib as _pl
         import unittest
-        sys.path.insert(0, str(__import__("pathlib").Path(__file__).parent / "tests"))
-        suite = unittest.defaultTestLoader.discover(str(__import__("pathlib").Path(__file__).parent / "tests"))
-        return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+        here = _pl.Path(__file__).resolve().parent
+        for candidate in (here / "tests", _pl.Path.cwd() / "tests"):
+            if candidate.is_dir():
+                sys.path.insert(0, str(candidate))
+                suite = unittest.defaultTestLoader.discover(str(candidate))
+                return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+        # An installed wheel does not carry the suite. Say so and run what it does carry:
+        # every shipped example is checked and executed, which is a real (if smaller) signal.
+        print("the full test suite ships with the source checkout (python -m unittest discover -s tests).")
+        print("running the shipped examples instead:\n")
+        import gama_l_examples
+        failures = []
+        files = sorted(gama_l_examples.directory().glob("*.gm"))
+        for path in files:
+            try:
+                check_file(str(path))
+                run_file(str(path))
+                print("  ok   %s" % path.name)
+            except Exception as exc:                      # noqa: BLE001 - report, do not hide
+                failures.append(path.name)
+                print("  FAIL %s: %s" % (path.name, str(exc)[:160]))
+        print("\n%d/%d examples ran" % (len(files) - len(failures), len(files)))
+        return 0 if not failures else 1
     if not a.file:
         print("usage: gamal2.py run FILE.gm"); return 2
     try:

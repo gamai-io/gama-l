@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # GAMA-OS BUILDER - one kernel, all roles
-# usage: sudo ./gama-os build <role> [--brand "NAME"] [--url http://...]
+# usage: sudo ./gama-os.sh [build] <role> [--brand "NAME"] [--url http://...]
 # role: kiosk | terminal | pro | node
+# This is a provisioning script for an already-installed Linux, not an OS image.
 set -e
 
+if [ "${1:-}" = "build" ]; then shift; fi        # accept the form the README used to show
 ROLE="${1:-kiosk}"
 BRAND="${GAMA_BRAND:-GAMA TRADE}"
 URL="${GAMA_URL:-http://127.0.0.1:9443}"
@@ -11,18 +13,21 @@ URL="${GAMA_URL:-http://127.0.0.1:9443}"
 log()  { echo -e "\033[1;32m[GAMA-OS] $*\033[0m"; }
 err()  { echo -e "\033[1;31m[GAMA-OS][ERR] $*\033[0m" >&2; exit 1; }
 
-command -v lsb_release >/dev/null && DIST=$(lsb_release -si) || DIST="Alpine"
+if command -v lsb_release >/dev/null; then DIST=$(lsb_release -si)
+elif [ -f /etc/os-release ]; then . /etc/os-release; DIST="${NAME%% *}"
+else DIST="unknown"; fi
 log "GAMA-OS build | role=$ROLE | dist=$DIST | brand=$BRAND"
 
 install_alpine_basics() {
+  command -v apk >/dev/null || err "role $ROLE needs Alpine (apk not found on $DIST). Use 'pro' on Debian, or install the packages yourself and re-run."
   apk add --no-cache alpine-base bash curl iptables tailscale nodejs npm \
-    freerdp firefox 2>/dev/null || true
+    freerdp firefox || err "apk add failed; nothing was left half-configured on purpose"
 }
 
 install_debian_basics() {
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
-  apt-get install -y -qq curl openvpn iptables git python3-pip 2>/dev/null || true
+  apt-get install -y -qq curl openvpn iptables git python3-pip || err "apt-get failed"
 }
 
 provision_tailscale() {
@@ -89,5 +94,11 @@ case "$ROLE" in
   *) err "unknown role: $ROLE" ;;
 esac
 
-log "GAMA-OS ($ROLE) build DONE. Brand: $BRAND"
-log "Add: gama-lang runtime and license on the machine."
+if [ "$ROLE" = "kiosk" ] || [ "$ROLE" = "terminal" ]; then
+  command -v firefox >/dev/null || err "firefox is missing, so the $ROLE loop cannot start. Install it and re-run."
+  command -v "$(command -v Xorg >/dev/null && echo Xorg || echo Xvfb)" >/dev/null \
+    || log "warning: no X server found; the kiosk will not show until one runs"
+fi
+
+log "GAMA-OS ($ROLE) provisioned on $DIST. Brand: $BRAND"
+log "This script provisions a host; it does not build an image. Next: pip install gama-l"

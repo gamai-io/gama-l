@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.0.18 — 2026-12-06
+
+- The first screen tells the truth: an interpreter (not a compiler), a core subset of `SPEC_2.0.md`,
+  receipts as a hash chain plus optional HMAC (not public-key signatures), and `gama-os/` as an
+  experiment rather than an operating system. The cross-sell table moved out of the opening.
+- `gama-l test` from an installed wheel says the full suite ships with the source checkout and
+  runs all 11 shipped examples instead of failing on a missing `tests/` directory.
+- `gama-os/builder/gama-os.sh` accepts the documented `build <role>` form, detects the distribution
+  instead of assuming Alpine, and stops with a clear message when `apk` or Firefox is missing
+  rather than swallowing the error and printing DONE.
+
+
 ## 2.0.17 — 2026-12-06
 
 - Release built and published by the tag workflow, so the files on PyPI carry a PEP 740 attestation
