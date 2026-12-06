@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.17 — 2026-12-06
+
+- Release built and published by the tag workflow, so the files on PyPI carry a PEP 740 attestation
+  naming this repository and commit. 2.0.16 was uploaded by token and has none, which made every
+  downstream supply-chain check fail on it.
+
+
 ## 2.0.13 — 2026-12-01 (documentation)
 
 - The README's test line said 3470/3470; `python3 -m unittest discover -s tests` runs **3476** and returns OK
