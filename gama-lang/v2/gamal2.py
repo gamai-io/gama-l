@@ -3392,7 +3392,15 @@ class Checker:
         elif isinstance(s, Prove):
             self.expr(s.expr); self.effects.add("proof.write")
             self.set(s.name, "Json")
-        elif isinstance(s, Verify): self.expr(s.expr); self.effects.add("proof.read")
+        elif isinstance(s, Verify):
+            try:
+                self.expr(s.expr)
+            except GamaError:
+                # `verify doc.posted` is a name from the ledger, not a bound variable, when a
+                # different process wrote it. The runtime resolves it; the checker accepts the path.
+                if _dotted_name(s.expr) is None:
+                    raise
+            self.effects.add("proof.read")
         elif isinstance(s, Print): self.expr(s.expr); self.effects.add("io.print")
         elif isinstance(s, ExprStmt): self.expr(s.expr)
     def _merge_return_types(self, a, b, line, col):
@@ -4902,6 +4910,22 @@ DEMO_ROWS = [
     {"konto": "2112000", "naziv": "PRIMJER DOO", "mjesto": "Sarajevo", "neto": Decimal("250.00")},
 ]
 
+def _dotted_name(node):
+    """Rebuild `a.b.c` from the AST, or None when the expression is not a plain name path."""
+    parts = []
+    while True:
+        if isinstance(node, Var):
+            parts.append(node.name)
+            break
+        base = getattr(node, "base", None)
+        attr = getattr(node, "name", None)
+        if base is None or not isinstance(attr, str):
+            return None
+        parts.append(attr)
+        node = base
+    return ".".join(reversed(parts))
+
+
 def _proof_raw(name, value):
     """Canonical JSON used for proof hashing and idempotency comparison."""
     return json.dumps({"name": name, "value": value}, sort_keys=True,
@@ -4997,6 +5021,7 @@ class Interpreter:
     def __init__(self, interactive=False):
         self.env = Env(); self.funcs = {}; self.records = {}; self.record_env = {}; self.enums = {}; self.out = []; self.memory = {}
         self.proofs = {}; self.proof_chain = []; self.prev_proof = "GENESIS"; self.interactive = interactive
+        self.verify_failures = 0
         self._ledger_records = []; self._ledger_problems = []
         self.last_ask = None
         self.call_depth = 0
@@ -5436,8 +5461,19 @@ class Interpreter:
             rec = self.prove(s.name, val)
             env.set(s.name, rec); self.proofs[s.name] = rec
         elif isinstance(s, Verify):
-            _v = self.verify(self.expr(s.expr, env))
+            try:
+                operand = self.expr(s.expr, env)
+            except GamaError:
+                # A fresh process has no variables from the run that wrote the ledger.
+                # A proof name like `doc.posted` is still a legitimate operand there.
+                name = _dotted_name(s.expr)
+                if name is None or name not in self.proofs:
+                    raise
+                operand = self.proofs[name]
+            _v = self.verify(operand)
             env.set("_verify", _v); self._emit(self.render(_v))
+            if not _v.get("ok"):
+                self.verify_failures = getattr(self, "verify_failures", 0) + 1
         elif isinstance(s, Print): self._emit(self.render(self.expr(s.expr, env)))
         elif isinstance(s, ExprStmt): self.expr(s.expr, env)
     def truth(self, v): return bool(v)
@@ -5516,6 +5552,9 @@ class Interpreter:
         if not hmac.compare_digest(exp, str(rec.get("sha256"))): errs.append("hash_mismatch")
         if rec.get("prev") not in ("GENESIS",) and rec.get("prev") not in self.proof_chain:
             errs.append("untrusted_chain")
+        rec_id = rec.get("id")
+        if isinstance(rec_id, str) and rec_id and not str(rec.get("sha256", "")).startswith(rec_id):
+            errs.append("id_mismatch")
         # A malformed or forked ledger is never silently usable: any verify in
         # a process that loaded it reports the integrity failure.
         for code in self._ledger_problems:
@@ -6415,6 +6454,10 @@ def main(argv=None):
             sys.stdout.write(formatted); return 0
         it = run_file(a.file, interactive=a.interactive)
         for line in it.out: print(line)
+        if getattr(it, "verify_failures", 0):
+            print("verification failed: %d proof(s) reported ok:false" % it.verify_failures,
+                  file=sys.stderr)
+            return 1
         return 0
     except (GamaError, OSError, ReturnSignal, TypeError, IndexError, ZeroDivisionError, ValueError) as e:
         print(f"{type(e).__name__}: {e}", file=sys.stderr); return 1

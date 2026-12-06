@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.0.19 — 2026-12-06
+
+- **A receipt can now be checked by a process that never ran the code that wrote it.** `verify name`
+  resolves the proof from the ledger when the variable is not in scope, so an auditor's fresh
+  `gama-l run check.gm` returns `ok:true` instead of `unknown variable`. Tested in
+  `tests/test_cross_process_verify.py`.
+- `run` exits 1 when any `verify` in the script reported `ok:false`. A failing check can no longer
+  look like a successful run in CI.
+- `verify` rejects a receipt whose `id` is not the first 16 hex characters of its hash
+  (`id_mismatch`), because `id` was previously unauthenticated.
+
+
 ## 2.0.18 — 2026-12-06
 
 - The first screen tells the truth: an interpreter (not a compiler), a core subset of `SPEC_2.0.md`,
