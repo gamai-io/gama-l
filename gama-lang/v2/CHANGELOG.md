@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.20 — 2026-12-06
+
+- **`gama-l receipt verify FILE`** — one command an auditor runs: every hash is recomputed, the
+  `prev` chain is followed, `id` is checked, and each witness signature is verified. Exits 1 on any
+  mismatch. Accepts our ledger (JSONL) and `gamai.receipt/1` envelopes.
+- **`gama-l receipt countersign FILE`** — posts each digest to a witness (`https://gamai.io/witness`
+  by default), stores the answer in `witnesses[]` outside the hash, and `verify` checks it. The
+  Ed25519 check is a small pure-Python RFC 8032 implementation, tested against the RFC vector, so
+  the verifier still has no dependencies.
+- **`gama-l receipt wrap --kind mandate`** — turns a mandate receipt into a `gamai.receipt/1`
+  envelope that keeps the mandate hash in `hashes.mandate`, so an approval and its execution travel
+  as one artifact.
+- `verify name` in a script also checks the witnesses attached to that receipt.
+
+
 ## 2.0.19 — 2026-12-06
 
 - **A receipt can now be checked by a process that never ran the code that wrote it.** `verify name`

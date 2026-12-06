@@ -5552,6 +5552,12 @@ class Interpreter:
         if not hmac.compare_digest(exp, str(rec.get("sha256"))): errs.append("hash_mismatch")
         if rec.get("prev") not in ("GENESIS",) and rec.get("prev") not in self.proof_chain:
             errs.append("untrusted_chain")
+        try:
+            import gama_receipt as _gr
+            if rec.get("witnesses"):
+                errs.extend(_gr.check_witnesses(rec, str(rec.get("sha256"))))
+        except Exception:
+            pass
         rec_id = rec.get("id")
         if isinstance(rec_id, str) and rec_id and not str(rec.get("sha256", "")).startswith(rec_id):
             errs.append("id_mismatch")
@@ -6360,6 +6366,53 @@ def ir_main(argv):
 
 
 # ------------------------------------------------------------------ CLI
+def receipt_main(argv=None) -> int:
+    """`gama-l receipt verify|countersign|wrap` — the command an auditor runs."""
+    import argparse as _ap
+    import gama_receipt as R
+    ap = _ap.ArgumentParser(prog="gama-l receipt",
+                            description="Verify, countersign or wrap receipts offline.")
+    sub = ap.add_subparsers(dest="action", required=True)
+    v = sub.add_parser("verify", help="recompute every hash, follow the chain, check witnesses")
+    v.add_argument("path")
+    v.add_argument("--json", action="store_true")
+    v.add_argument("--require-signature", action="store_true")
+    c = sub.add_parser("countersign", help="ask a witness to sign each digest and store the answer")
+    c.add_argument("path")
+    c.add_argument("--witness", default=None, help="witness URL (default %s)" % R.DEFAULT_WITNESS)
+    c.add_argument("--identity", default=None)
+    w = sub.add_parser("wrap", help="turn mandate receipts into gamai.receipt/1 envelopes")
+    w.add_argument("path")
+    w.add_argument("--kind", default="mandate", choices=["mandate"])
+    w.add_argument("--out", default=None)
+    a = ap.parse_args(argv)
+
+    if a.action == "verify":
+        result = R.verify_file(a.path, require_signature=a.require_signature)
+        if a.json:
+            print(json.dumps(result, ensure_ascii=False))
+        else:
+            if result["ok"]:
+                print("ok: %d receipts, chain intact, %d bad"
+                      % (result["records"], len(result["bad"])))
+            else:
+                for item in result["bad"]:
+                    print("bad #%d %s: %s" % (item["index"], item.get("name"),
+                                              ", ".join(item["errors"])))
+            for warning in result["warnings"]:
+                print("warning: %s" % warning)
+        return 0 if result["ok"] else 1
+
+    if a.action == "countersign":
+        result = R.countersign_file(a.path, witness=a.witness, identity=a.identity)
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["ok"] else 1
+
+    result = R.wrap_mandate(a.path, out=a.out)
+    print(json.dumps(result, ensure_ascii=False))
+    return 0 if result.get("ok") else 1
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == "examples":
@@ -6386,6 +6439,8 @@ def main(argv=None):
     if argv and argv[0] == "lsp":
         import gama_lsp
         return gama_lsp.main() or 0
+    if argv and argv[0] == "receipt":
+        return receipt_main(argv[1:])
     if argv and argv[0] == "pkg":
         return pkg_main(argv[1:])
     if argv and argv[0] == "ir":
