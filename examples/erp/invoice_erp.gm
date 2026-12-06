@@ -1,0 +1,21 @@
+# The vertical: one customer's open items -> PDV 17% -> one provable posting.
+# Run twice: the second run reuses the receipt. Change the amount: the posting is refused.
+let rows = sql("select konto, naziv, neto from kupdob")
+let naziv = rows | filter konto == "211008" | select naziv
+let neto = rows | filter konto == "211008" | sum neto
+let pdv = round(neto * 0.17, 2)
+let ukupno = neto + pdv
+
+print naziv
+print neto
+print pdv
+print ukupno
+
+prove invoice.posted = {
+  konto: "211008",
+  neto: neto,
+  pdv: pdv,
+  ukupno: ukupno,
+  pdv_rate: 0.17
+}
+verify invoice.posted

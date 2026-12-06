@@ -534,3 +534,21 @@ Conformance: see `CONFORMANCE.md` (SPEC 2.0 T1–T10: **PASS 10/10**, including 
 
 The old v0.1 transpiler remains in `gama-lang/` for reference. Do not call this
 full 2.0 until the remaining conformance tests and connectors are done.
+
+## The vertical: a posting with a receipt
+
+`examples/erp/` holds a working example rather than a promise: a SQLite fixture shaped like the
+`kupdob` table, 17% PDV, one posting, and a receipt an auditor verifies in a separate process.
+
+```bash
+cd examples/erp && ./run.sh
+# == run 1        27939.6  4749.73  32689.33
+# == run 2 (same data: the same receipt, no new line)
+# == ledger       1 receipt(s)
+# == verify offline, different process
+# ok: 1 receipts, chain intact, 0 bad
+```
+
+Change one amount in the fixture and the second run is refused
+(`prove: duplicate key 'invoice.posted' with different value`) — the same posting cannot be made
+twice with different numbers. That property comes from the language, not from the example.
