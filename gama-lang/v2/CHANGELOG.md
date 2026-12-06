@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.22 — 2026-12-06
+
+- **`gama-l replay FILE.gm`** — runs the file twice into two fresh ledgers and prints
+  `{"ok": true, "same_receipts": true, "same_output": true}` only when the hash sequence and the
+  output are identical. The language has no clock and no randomness builtin, so a pure program is
+  deterministic by construction; a program that reads a changing database is not, and this command
+  says so by returning 1. Files the program appends to are not rolled back.
+
+
 ## 2.0.21 — 2026-12-06
 
 - **`gama-l play`** — the 60-second demo: writes the shipped proof example to a temporary

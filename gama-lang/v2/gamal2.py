@@ -6452,6 +6452,62 @@ def play(argv=None) -> int:
     return 0
 
 
+def replay(argv=None) -> int:
+    """Run a file twice and say whether the receipts are byte-identical.
+
+    This is the claim behind "the same input gives the same receipt": two runs, two ledgers,
+    the same hash sequence. Files the program writes to its own directory are not rolled back,
+    so a program that appends to a data file is not replayable and will be reported as such.
+    """
+    import argparse as _ap
+    import pathlib as _pl
+    import subprocess
+    import tempfile
+
+    ap = _ap.ArgumentParser(prog="gama-l replay",
+                            description="Run a .gm file twice and compare the receipts.")
+    ap.add_argument("file")
+    ap.add_argument("--runs", type=int, default=2)
+    a = ap.parse_args(argv or [])
+
+    source = _pl.Path(a.file).resolve()
+    if not source.is_file():
+        print("error: no such file: %s" % a.file, file=sys.stderr)
+        return 2
+
+    digests = []
+    outputs = []
+    with tempfile.TemporaryDirectory(prefix="gama-l-replay-") as tmp:
+        for index in range(max(2, a.runs)):
+            ledger = _pl.Path(tmp) / ("run-%d.jsonl" % index)
+            env = dict(os.environ, GAMA_L_PROOF_LEDGER=str(ledger))
+            env.pop("GAMA_L_PROOF_KEY", None)
+            done = subprocess.run([sys.executable, str(_pl.Path(__file__).resolve()), "run", source.name],
+                                  cwd=str(source.parent), env=env, capture_output=True,
+                                  text=True, timeout=300)
+            if done.returncode != 0:
+                print("run %d failed: %s" % (index + 1, (done.stderr or "").strip()[:300]),
+                      file=sys.stderr)
+                return 1
+            hashes = []
+            if ledger.exists():
+                import gama_receipt as _gr
+                hashes = [str(r.get("sha256")) for r in _gr.load_records(str(ledger))]
+            digests.append(hashes)
+            outputs.append(done.stdout)
+
+    same_receipts = all(d == digests[0] for d in digests)
+    same_output = all(o == outputs[0] for o in outputs)
+    print(json.dumps({"ok": same_receipts and same_output,
+                      "runs": len(digests),
+                      "receipts": len(digests[0]),
+                      "same_receipts": same_receipts,
+                      "same_output": same_output,
+                      "first_receipt": digests[0][0] if digests[0] else None},
+                     ensure_ascii=False))
+    return 0 if (same_receipts and same_output) else 1
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in ("--version", "-V", "version"):
@@ -6464,6 +6520,8 @@ def main(argv=None):
         return 0
     if argv and argv[0] == "play":
         return play(argv[1:])
+    if argv and argv[0] == "replay":
+        return replay(argv[1:])
     if argv and argv[0] == "examples":
         # `gama-l run examples/hello.gm` is the first line of the README; a wheel has no examples/ dir, so
         # this writes them out instead of letting the quickstart fail
@@ -6495,7 +6553,7 @@ def main(argv=None):
     if argv and argv[0] == "ir":
         return ir_main(argv[1:])
     ap = argparse.ArgumentParser(prog="gamal2")
-    ap.add_argument("cmd", choices=["run", "check", "fmt", "test", "lsp", "doctor", "examples", "play"], nargs="?", default="run")
+    ap.add_argument("cmd", choices=["run", "check", "fmt", "test", "lsp", "doctor", "examples", "play", "replay"], nargs="?", default="run")
     ap.add_argument("file", nargs="?")
     ap.add_argument("--interactive", action="store_true")
     ap.add_argument("--check", action="store_true",
