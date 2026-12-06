@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.23 — 2026-12-06
+
+- **`gama-l ask "question"`** — one call to the configured OpenAI-compatible endpoint, printing the
+  answer and the model/prompt hash. `GAMA_L_ASK_URL`, `GAMA_L_ASK_MODEL`, `GAMA_L_ASK_KEY`; http://
+  is refused unless `GAMA_L_ASK_ALLOW_HTTP=1` for a local server.
+- The transport reads the first complete JSON object instead of waiting for the connection to
+  close, because some local servers (ollama among them) keep it open.
+
+
 ## 2.0.22 — 2026-12-06
 
 - **`gama-l replay FILE.gm`** — runs the file twice into two fresh ledgers and prints

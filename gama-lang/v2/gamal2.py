@@ -6508,6 +6508,31 @@ def replay(argv=None) -> int:
     return 0 if (same_receipts and same_output) else 1
 
 
+def ask_main(argv=None) -> int:
+    """`gama-l ask "question"` — one call to the configured endpoint, with the hashes recorded."""
+    import argparse as _ap
+    ap = _ap.ArgumentParser(prog="gama-l ask",
+                            description="Ask the configured OpenAI-compatible endpoint once.")
+    ap.add_argument("prompt", nargs="+")
+    ap.add_argument("--url", default=None)
+    ap.add_argument("--model", default=None)
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv or [])
+    prompt = " ".join(a.prompt)
+    import gama_ask
+    try:
+        result = gama_ask.ask(prompt, url=a.url, model=a.model)
+    except gama_ask.AskError as exc:
+        print("ask: %s" % exc, file=sys.stderr)
+        return 1
+    if a.json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        print(result["answer"])
+        print("model: %s  prompt: %s" % (result["model"], result["prompt_hash"][:16]), file=sys.stderr)
+    return 0 if result.get("ok") else 1
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in ("--version", "-V", "version"):
@@ -6522,6 +6547,8 @@ def main(argv=None):
         return play(argv[1:])
     if argv and argv[0] == "replay":
         return replay(argv[1:])
+    if argv and argv[0] == "ask":
+        return ask_main(argv[1:])
     if argv and argv[0] == "examples":
         # `gama-l run examples/hello.gm` is the first line of the README; a wheel has no examples/ dir, so
         # this writes them out instead of letting the quickstart fail
@@ -6553,7 +6580,7 @@ def main(argv=None):
     if argv and argv[0] == "ir":
         return ir_main(argv[1:])
     ap = argparse.ArgumentParser(prog="gamal2")
-    ap.add_argument("cmd", choices=["run", "check", "fmt", "test", "lsp", "doctor", "examples", "play", "replay"], nargs="?", default="run")
+    ap.add_argument("cmd", choices=["run", "check", "fmt", "test", "lsp", "doctor", "examples", "play", "replay", "ask"], nargs="?", default="run")
     ap.add_argument("file", nargs="?")
     ap.add_argument("--interactive", action="store_true")
     ap.add_argument("--check", action="store_true",
