@@ -6413,8 +6413,57 @@ def receipt_main(argv=None) -> int:
     return 0 if result.get("ok") else 1
 
 
+def play(argv=None) -> int:
+    """One command, no setup: run a proof, then verify it in a separate process."""
+    import gama_l_examples
+    import pathlib as _pl
+    import shutil
+    import subprocess
+    import tempfile
+
+    work = _pl.Path(tempfile.mkdtemp(prefix="gama-l-play-"))
+    ledger = work / "proofs.jsonl"
+    source = gama_l_examples.directory() / "proof.gm"
+    shutil.copyfile(source, work / "proof.gm")
+    env = dict(os.environ, GAMA_L_PROOF_LEDGER=str(ledger))
+    env.pop("GAMA_L_PROOF_KEY", None)
+
+    print("1. run    %s" % (work / "proof.gm"))
+    first = subprocess.run([sys.executable, str(_pl.Path(__file__).resolve()), "run", "proof.gm"],
+                           cwd=str(work), env=env, capture_output=True, text=True, timeout=120)
+    for line in first.stdout.splitlines():
+        print("     " + line)
+    if first.returncode != 0:
+        print(first.stderr.strip()[:400], file=sys.stderr)
+        print("play: the run failed; nothing here is verified", file=sys.stderr)
+        return first.returncode
+
+    print("2. verify %s  (different process, offline)" % ledger.name)
+    second = subprocess.run([sys.executable, str(_pl.Path(__file__).resolve()),
+                             "receipt", "verify", str(ledger), "--json"],
+                            cwd=str(work), env=env, capture_output=True, text=True, timeout=120)
+    print("     " + (second.stdout.strip() or second.stderr.strip())[:400])
+    if second.returncode != 0:
+        print("play: verification failed", file=sys.stderr)
+        return second.returncode
+
+    print("\nplay: ok — a receipt was written and a second process verified it.")
+    print("files: %s" % work)
+    return 0
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in ("--version", "-V", "version"):
+        try:
+            from importlib.metadata import version as _pkg_version
+            shown = _pkg_version("gama-l")
+        except Exception:
+            shown = "unknown (not installed)"
+        print("gama-l %s" % shown)
+        return 0
+    if argv and argv[0] == "play":
+        return play(argv[1:])
     if argv and argv[0] == "examples":
         # `gama-l run examples/hello.gm` is the first line of the README; a wheel has no examples/ dir, so
         # this writes them out instead of letting the quickstart fail
@@ -6446,7 +6495,7 @@ def main(argv=None):
     if argv and argv[0] == "ir":
         return ir_main(argv[1:])
     ap = argparse.ArgumentParser(prog="gamal2")
-    ap.add_argument("cmd", choices=["run", "check", "fmt", "test", "lsp", "doctor", "examples"], nargs="?", default="run")
+    ap.add_argument("cmd", choices=["run", "check", "fmt", "test", "lsp", "doctor", "examples", "play"], nargs="?", default="run")
     ap.add_argument("file", nargs="?")
     ap.add_argument("--interactive", action="store_true")
     ap.add_argument("--check", action="store_true",

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.21 — 2026-12-06
+
+- **`gama-l play`** — the 60-second demo: writes the shipped proof example to a temporary
+  directory, runs it, then verifies the ledger in a **separate process**. Exits 0 only when both
+  pass. No environment variables, no database, no network.
+- **`gama-l --version`** prints the installed version (it used to be an argparse error).
+
+
 ## 2.0.20 — 2026-12-06
 
 - **`gama-l receipt verify FILE`** — one command an auditor runs: every hash is recomputed, the
