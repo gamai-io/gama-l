@@ -6,14 +6,14 @@ our servers.
 
 ```bash
 python3 -m venv v && . v/bin/activate
-pip install gama-l==2.0.23
+pip install gama-l==2.1.1
 ```
 
 ### 1. It is installed and reports its own version
 
 ```console
 $ gama-l --version
-gama-l 2.0.23
+gama-l 2.1.1
 ```
 
 ### 2. The health check is real (8/8, including the parts that usually lie)
@@ -43,7 +43,8 @@ play: ok — a receipt was written and a second process verified it.
 ```console
 $ gama-l replay invoice_erp.gm
 {"ok": true, "runs": 2, "receipts": 1, "same_receipts": true, "same_output": true,
- "first_receipt": "f6a26fe1cf944367d5e50bb3887cb48bcf781ec4d59531e509863da8014a759e"}
+ "same_trace": true, "trace_events": 0,
+ "trace_digest": "4f53a2a0…"}
 ```
 
 ### 5. The vertical: 17% PDV on the `kupdob` fixture, one posting
@@ -72,7 +73,7 @@ bad #1 invoice.posted: hash_mismatch, id_mismatch
 rc=1
 ```
 
-### 8. The suite, from the wheel (the full 3,494-test suite ships with the source checkout)
+### 8. The suite, from the wheel (the full 3,561-test suite ships with the source checkout)
 
 ```console
 $ gama-l test

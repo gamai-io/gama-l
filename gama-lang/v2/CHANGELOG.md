@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.1 — 2026-12-07
+
+- Documentation only. `REVIEW.md` still told a reviewer to install 2.0.23 and showed 2.0-era output,
+  and the README quoted a test count from 2.0.13 (3476). Both now say what the current tree does:
+  `gama-l==2.1.1`, 3561 tests, and the replay output includes `same_trace`.
+
+
 ## 2.1.0 — 2026-12-07
 
 The agent layer, taken from the separate experiment and merged here after the tests moved with it.
