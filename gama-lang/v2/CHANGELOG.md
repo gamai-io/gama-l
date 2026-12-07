@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6.2 — 2026-12-07
+
+- Cold-machine measurement, not just a warm laptop: a bare `ubuntu:24.04` container reaches a
+  verified receipt in **23.7 s** (14.8 s of that is `apt-get install python3-venv`). `docs/Dockerfile`
+  reproduces exactly that machine, pinned to this release.
+
+
 ## 2.6.1 — 2026-12-07
 
 - The README quick start is the measured path: virtualenv, `pip install gama-l`, `gama-l play`.

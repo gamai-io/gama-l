@@ -22,6 +22,13 @@ gama-l play        # writes a proof, runs it, and verifies it in a second proces
 Measured on this machine, median of three runs with `--no-cache-dir`: virtualenv **5.3 s**,
 install **1.8 s**, `gama-l play` **1.0 s** — **8.1 s from nothing to a verified receipt**.
 
+On a cold machine the same path is **23.7 s** in a bare `ubuntu:24.04` container (`apt-get install
+python3-venv` 14.8 s · venv 6.0 s · pip 1.6 s · play 1.3 s). `docs/Dockerfile` is that machine:
+
+```bash
+docker build -t gama-l -f docs/Dockerfile . && docker run --rm gama-l play
+```
+
 ![run, verify, change one digit, verify fails](docs/demo.png)
 
 A 60-second demo:
