@@ -208,9 +208,12 @@ class EnumVal:
     __repr__ = __str__
 class FunctionVal:
     """Runtime callable value: a lambda bound to its defining environment."""
-    def __init__(self, params, ret, effects, body, closure, name="<lambda>"):
+    def __init__(self, params, ret, effects, body, closure, name="<lambda>",
+                 requires=None, ensures=None):
         self.params, self.ret, self.effects = params, ret, effects
         self.body, self.closure, self.name = body, closure, name
+        self.requires = list(requires or [])
+        self.ensures = list(ensures or [])
     def __str__(self): return f"<fn {self.name}>"
     __repr__ = __str__
 
@@ -222,7 +225,7 @@ class TableType(str):
 
 # ------------------------------------------------------------------ lexer
 KEYWORDS = {"let", "fn", "if", "else", "return", "true", "false", "null",
-            "prove", "verify", "print", "effects", "filter", "select", "sum", "spawn", "await", "infer", "budget", "grant", "revoke", "tool",
+            "prove", "verify", "print", "effects", "filter", "select", "sum", "spawn", "await", "infer", "budget", "grant", "revoke", "tool", "requires", "ensures",
             "limit", "count", "map", "in", "import", "make", "use", "wait",
             "for", "while", "break", "continue", "match", "enum"}
 
@@ -334,7 +337,7 @@ class Assign: name: str; expr: Any; line: int; col: int
 @dataclass
 class Param: name: str; type_name: str; default: Any = None
 @dataclass
-class Fn: name: str; params: list; ret: str | None; effects: set | None; body: list; line: int; col: int; type_params: list = field(default_factory=list); exported: bool = False; is_tool: bool = False; type_param_bounds: dict = field(default_factory=dict); export_name: str | None = None
+class Fn: name: str; params: list; ret: str | None; effects: set | None; body: list; line: int; col: int; type_params: list = field(default_factory=list); exported: bool = False; is_tool: bool = False; requires: list = field(default_factory=list); ensures: list = field(default_factory=list); type_param_bounds: dict = field(default_factory=dict); export_name: str | None = None
 @dataclass
 class Lambda: params: list; ret: str | None; effects: set | None; body: list; line: int; col: int; type_params: list = field(default_factory=list)
 @dataclass
@@ -668,6 +671,13 @@ class Parser:
             self.take(); return Continue(x.line, x.col)
         if x.kind == "KW" and x.val == "enum":
             return self.enum_decl()
+        if x.kind == "IDENT" and self.peek(1).kind == "OP" and self.peek(1).val == ":":
+            name = self.take().val
+            self.take()                     # ':'
+            tn = self.type_ref()
+            self.expect("OP", "=")
+            self.skip_nl()
+            return Let(name, tn, self.expr(), x.line, x.col)
         if x.kind == "KW" and x.val == "let":
             self.take(); name = self.expect("IDENT").val; tn = None
             if self.at("OP", ":"): self.take(); tn = self.type_ref()
@@ -903,6 +913,13 @@ class Parser:
                 effects.add(self.expect("IDENT").val); self.skip_nl()
                 if self.at("OP", ","): self.take(); self.skip_nl()
             self.expect("OP", "}")
+        self.skip_nl()
+        requires, ensures = [], []
+        while self.at("KW", "requires") or self.at("KW", "ensures"):
+            kind = self.take().val
+            self.skip_nl()
+            (requires if kind == "requires" else ensures).append(self.expr())
+            self.skip_nl()
         export_name = None
         if self.at("IDENT", "as"):
             self.take()
@@ -912,9 +929,14 @@ class Parser:
                     "export name must be a simple identifier",
                     alias_tok.line, alias_tok.col)
             export_name = alias_tok.val
-        return Fn(name, params, ret, effects, self.block(), x.line, x.col,
+        if self.at("OP", "=") and not self.at("OP", "=="):
+            self.take(); self.skip_nl()
+            body = [Return(self.expr(), x.line, x.col)]
+        else:
+            body = self.block()
+        return Fn(name, params, ret, effects, body, x.line, x.col,
                   type_params, is_tool=is_tool, type_param_bounds=type_param_bounds,
-                  export_name=export_name)
+                  export_name=export_name, requires=requires, ensures=ensures)
     def type_params(self, allow_bounds: bool = False):
         """Optional ``<T>`` / ``<A, B>`` after a function name.
 
@@ -5918,11 +5940,24 @@ class Interpreter:
                 else:
                     value = self.expr(p.default, fv.closure)
                 local.set(p.name, value)
+            for guard_expr in getattr(fv, "requires", []):
+                if not self.truth(self.expr(guard_expr, local)):
+                    raise GamaRuntimeError(
+                        "%s: requires clause failed" % fv.name, line, col)
+
+            def _finish(value):
+                for guard_expr in getattr(fv, "ensures", []):
+                    local.set("result", value)
+                    if not self.truth(self.expr(guard_expr, local)):
+                        raise GamaRuntimeError(
+                            "%s: ensures clause failed" % fv.name, line, col)
+                return value
+
             try:
                 for s in fv.body: self.stmt(s, local)
-            except ReturnSignal as r: return r.value
-            except PropagateSignal as p: return ResultVal(False, p.value)
-            return None
+            except ReturnSignal as r: return _finish(r.value)
+            except PropagateSignal as p: return _finish(ResultVal(False, p.value))
+            return _finish(None)
         except RecursionError:
             # Backstop: if the CPython stack is exhausted before the depth
             # guard (e.g. a raised recursionlimit with very frame-heavy
@@ -6167,7 +6202,8 @@ class Interpreter:
             except GamaRuntimeError:
                 if e.name in self.funcs:
                     fn, closure = self.funcs[e.name]
-                    return FunctionVal(fn.params, fn.ret, fn.effects, fn.body, closure, fn.name)
+                    return FunctionVal(fn.params, fn.ret, fn.effects, fn.body, closure, fn.name,
+                                requires=fn.requires, ensures=fn.ensures)
                 if "." in e.name:
                     base, _, variant = e.name.rpartition(".")
                     if base in self.enums:
@@ -6272,7 +6308,8 @@ class Interpreter:
                             raise GamaRuntimeError("agent: %s is missing argument %r"
                                                    % (name, p.name), e.line, e.col)
                         values.append(self._coerce_arg(p.type_name, args[p.name]))
-                    fv = FunctionVal(fn.params, fn.ret, fn.effects, fn.body, closure, fn.name)
+                    fv = FunctionVal(fn.params, fn.ret, fn.effects, fn.body, closure, fn.name,
+                                 requires=fn.requires, ensures=fn.ensures)
                     return self.invoke(fv, [Literal(v, e.line, e.col) for v in values], Env(), None, e.line, e.col)
 
                 def isolated_call(name, args):
@@ -6293,7 +6330,8 @@ class Interpreter:
                             raise GamaRuntimeError("agent: %s is missing argument %r"
                                                    % (name, p.name), e.line, e.col)
                         values.append(child._coerce_arg(p.type_name, args[p.name]))
-                    fv = FunctionVal(fn.params, fn.ret, fn.effects, fn.body, closure, fn.name)
+                    fv = FunctionVal(fn.params, fn.ret, fn.effects, fn.body, closure, fn.name,
+                                 requires=fn.requires, ensures=fn.ensures)
                     value = child.invoke(fv, [Literal(v, e.line, e.col) for v in values],
                                          Env(), None, e.line, e.col)
                     return value, list(child.trace)
@@ -6491,7 +6529,8 @@ class Interpreter:
             if e.name in self.funcs:
                 fn, closure = self.funcs[e.name]
                 return self.invoke(
-                    FunctionVal(fn.params, fn.ret, fn.effects, fn.body, closure, fn.name),
+                    FunctionVal(fn.params, fn.ret, fn.effects, fn.body, closure, fn.name,
+                                requires=fn.requires, ensures=fn.ensures),
                     e.args, env, row, e.line, e.col)
             try:
                 fnval = env.get(e.name)
@@ -7031,6 +7070,8 @@ def new_main(argv=None) -> int:
     ap.add_argument("--schema", required=True)
     ap.add_argument("--out", default=None)
     ap.add_argument("--name", default=None)
+    ap.add_argument("--full", action="store_true",
+                    help="emit a complete program: record, infer, prove and verify")
     a = ap.parse_args(argv or [])
     try:
         with open(a.schema, encoding="utf-8") as fh:
@@ -7053,10 +7094,21 @@ def new_main(argv=None) -> int:
     if not fields:
         print("new: the schema has no usable fields", file=sys.stderr)
         return 2
-    source = ("record %s {\n%s\n}\n\n"
-              "# The record above is the schema. Fill the prompt; the value comes back typed.\n"
-              "let doc = infer %s \"TODO: describe the source document\"\n"
-              "print doc\n" % (name, ",\n".join(fields), name))
+    record_src = "record %s {\n%s\n}" % (name, ",\n".join(fields))
+    if a.full:
+        names = [line.strip().split(":")[0] for line in fields]
+        body = ",\n".join("  %s: doc.%s" % (n, n) for n in names)
+        source = (record_src + "\n\n"
+                  "# 1. read a document into the declared shape (needs GAMA_L_ASK_URL)\n"
+                  "let doc = infer %s \"TODO: describe the source document\"\n\n"
+                  "# 2. record the decision and check it in this process\n"
+                  "prove doc.posted = {\n%s\n}\n"
+                  "verify doc.posted\n" % (name, body))
+    else:
+        source = (record_src + "\n\n"
+                  "# The record above is the schema. Fill the prompt; the value comes back typed.\n"
+                  "let doc = infer %s \"TODO: describe the source document\"\n"
+                  "print doc\n" % name)
     if a.out:
         with open(a.out, "w", encoding="utf-8") as fh:
             fh.write(source)

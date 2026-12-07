@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.3.0 — 2026-12-07
+
+- **Contracts on functions**: `requires` and `ensures` clauses, evaluated at call time with the
+  parameters (and `result`) in scope. A violated clause stops the call and names the function.
+  They are runtime contracts; the checker does not prove them.
+- **Token-lean forms**: `x: Int = 1` declares without `let`, and `fn double(n: Int) -> Int = n * 2`
+  is a whole function body. On a small program the pair is 19 tokens instead of 22 (measured with
+  the lexer in `tests/test_contracts_lean.py`).
+- `gama-l new --schema spec.json --full` emits a complete program — record, `infer`, `prove`,
+  `verify` — and the result passes `check`.
+
+
 ## 2.2.0 — 2026-12-07
 
 Making the language writable by an agent, not only by a person:

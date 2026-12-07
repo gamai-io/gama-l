@@ -117,3 +117,28 @@ Observed: `check` → `{"ok": true}`; `run` → `292.50` then `{"ok": true, "err
 **Do not:** invent `=>` arms, `prove "name"`, effect-free wrappers around `sql`, a second `prove`
 with a changed amount, `sql()` for INSERT/UPDATE/DELETE, or treat `infer` as truth. Never edit a
 ledger to fix a chain — `receipt verify` prints `hash_mismatch` and exits 1.
+
+## Contracts and the lean forms
+
+```
+fn withdraw(balance: Decimal, amount: Decimal) -> Decimal
+  requires amount > 0
+  ensures result >= 0
+{
+  return balance - amount
+}
+```
+
+`requires` runs before the body, `ensures` after, with `result` bound. Both are runtime checks:
+a violation stops the call (`withdraw: requires clause failed`), and the checker does not prove
+them — say "runtime contract" when you describe them.
+
+Shorter forms that parse identically:
+
+```
+x: Int = 1                          # instead of: let x: Int = 1
+fn double(n: Int) -> Int = n * 2    # instead of a block with return
+```
+
+`gama-l new --schema spec.json --full` writes a whole program (record, `infer`, `prove`,
+`verify`) instead of only the record.
