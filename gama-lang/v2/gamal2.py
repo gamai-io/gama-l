@@ -5222,6 +5222,7 @@ class Interpreter:
         self.proofs = {}; self.proof_chain = []; self.prev_proof = "GENESIS"; self.interactive = interactive
         self.verify_failures = 0
         self.assertions = 0
+        self.debugger = None
         self.trace = []
         self.trace_file = os.environ.get("GAMA_L_TRACE_FILE") or ""
         self.budget_state = None
@@ -5542,6 +5543,8 @@ class Interpreter:
             local.set(pat.rest, list(seq[len(items):]))
         return True
     def stmt(self, s, env):
+        if self.debugger is not None:
+            self.debugger.before(s, self)
         self._tick(s.line, s.col)
         if isinstance(s, Let): env.set(s.name, self.expr(s.expr, env))
         elif isinstance(s, Assign):
@@ -7050,6 +7053,24 @@ def pkg_main(argv: list[str]) -> int:
             print("added %s -> gamal.toml" % argv[2]); return 0
         except R.RegistryError as ex:
             print("registry error: %s" % ex); return 1
+    if action == "fetch":
+        import gama_registry as R
+        if len(argv) < 3:
+            print("usage: gamal2.py pkg fetch <registry-url> <name> [constraint] [--dest DIR]"); return 2
+        rest = argv[3:]
+        dest = None
+        if "--dest" in rest:
+            i = rest.index("--dest")
+            dest = rest[i + 1] if i + 1 < len(rest) else None
+            rest = rest[:i] + rest[i + 2:]
+        constraint = rest[0] if rest else None
+        try:
+            print(json.dumps(R.fetch_remote(argv[1], argv[2], constraint, dest), ensure_ascii=False))
+        except R.FetchError as ex:
+            print("fetch error: %s" % ex, file=sys.stderr); return 1
+        except R.RegistryError as ex:
+            print("registry error: %s" % ex, file=sys.stderr); return 1
+        return 0
     if action == "install": return _pkg_install(root)
     if action == "update": return _pkg_install(root, update=True)
     if action == "list":
@@ -7526,6 +7547,97 @@ def repl_main(argv=None) -> int:
     return 0
 
 
+class Debugger:
+    """A line-oriented debugger: breakpoints by source line, step, print, locals.
+
+    Commands: s (step), c (continue), p EXPR, l (locals), b LINE, q (quit).
+    """
+
+    def __init__(self, breaks, out=sys.stdout, inp=None):
+        self.breaks = set(breaks or [])
+        self.step = False
+        self.out = out
+        self.inp = inp or sys.stdin
+
+    def _say(self, text):
+        print(text, file=self.out)
+
+    def before(self, stmt, interp):
+        line = getattr(stmt, "line", 0)
+        if not self.step and line not in self.breaks:
+            return
+        self.step = False
+        while True:
+            self._say("(gama) line %d > " % line)
+            raw = self.inp.readline()
+            if not raw:                      # end of the command script: run to the end
+                return
+            cmd = raw.strip()
+            if cmd in ("s", "step", ""):
+                self.step = True
+                return
+            if cmd in ("c", "cont", "continue"):
+                return
+            if cmd in ("l", "locals"):
+                names = {}
+                node = interp.env
+                while node is not None:
+                    for key, value in node.v.items():
+                        names.setdefault(key, value)
+                    node = node.parent
+                for key in sorted(names)[:40]:
+                    self._say("  %-16s %s" % (key, interp.render(names[key])[:80]))
+                continue
+            if cmd.startswith("b "):
+                try:
+                    self.breaks.add(int(cmd.split()[1]))
+                    self._say("  breakpoint at line %s" % cmd.split()[1])
+                except (IndexError, ValueError):
+                    self._say("  usage: b LINE")
+                continue
+            if cmd.startswith("p "):
+                text = cmd[2:].strip()
+                try:
+                    nodes = parse(text)
+                    value = interp.expr(nodes[0].expr if isinstance(nodes[0], ExprStmt) else nodes[0], interp.env)
+                    self._say("  %s" % interp.render(value))
+                except GamaError as exc:
+                    self._say("  %s: %s" % (type(exc).__name__, exc))
+                continue
+            if cmd in ("q", "quit", "exit"):
+                raise SystemExit(0)
+            if cmd in ("h", "help", "?"):
+                self._say("  s step · c continue · p EXPR · l locals · b LINE · q quit")
+                continue
+            self._say("  unknown command %r (h for help)" % cmd)
+
+
+def debug_main(argv=None) -> int:
+    """`gama-l debug FILE --break 5,9`: stop before those lines and inspect."""
+    import argparse as _ap
+    ap = _ap.ArgumentParser(prog="gama-l debug", description="Run a program under a simple debugger.")
+    ap.add_argument("file")
+    ap.add_argument("--break", dest="breaks", default="")
+    ap.add_argument("--step", action="store_true", help="stop before the first statement")
+    ap.add_argument("--commands", default=None, help="read debugger commands from this file")
+    a = ap.parse_args(argv or [])
+    breaks = [int(x) for x in a.breaks.replace(" ", "").split(",") if x]
+    it = Interpreter(interactive=False)
+    handle = open(a.commands, encoding="utf-8") if a.commands else None
+    it.debugger = Debugger(breaks, inp=handle)
+    it.debugger.step = a.step
+    try:
+        tree = check_file(a.file)
+        it.run(tree)
+    except SystemExit:
+        return 0
+    for line in it.out:
+        print(line)
+    print("debug: finished (%d assertion(s), %d failed check(s))"
+          % (it.assertions, it.verify_failures), file=sys.stderr)
+    return 0
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in ("--version", "-V", "version"):
@@ -7543,6 +7655,8 @@ def main(argv=None):
         return play(argv[1:])
     if argv and argv[0] == "replay":
         return replay(argv[1:])
+    if argv and argv[0] == "debug":
+        return debug_main(argv[1:])
     if argv and argv[0] == "repl":
         return repl_main(argv[1:])
     if argv and argv[0] == "bundle":
@@ -7613,7 +7727,7 @@ def main(argv=None):
                 "gama-l schema [FILE] (surface as JSON), gama-l new --schema spec.json "
                 "(typed skeleton), gama-l receipt verify|countersign|wrap, gama-l route, "
                 "gama-l play, gama-l replay, gama-l ask"))
-    ap.add_argument("cmd", choices=["run", "check", "fmt", "test", "lsp", "doctor", "examples", "play", "replay", "ask", "serve", "guide", "bundle", "repl"], nargs="?", default="run")
+    ap.add_argument("cmd", choices=["run", "check", "fmt", "test", "lsp", "doctor", "examples", "play", "replay", "ask", "serve", "guide", "bundle", "repl", "debug"], nargs="?", default="run")
     ap.add_argument("file", nargs="?")
     ap.add_argument("--interactive", action="store_true")
     ap.add_argument("--check", action="store_true",

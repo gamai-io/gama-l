@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.13.0 — 2026-12-07
+
+- **`gama-l debug FILE --break 12`**: breakpoints by line, `s` step, `c` continue, `p EXPR`,
+  `l` locals, `b LINE`, `q`; `--step` stops before the first statement and `--commands FILE`
+  scripts a session so the debugger itself can be tested.
+- **Hosted registry fetch**: `gama-l pkg fetch URL NAME "constraint" --dest DIR` reads `index.json`
+  over HTTP(S), resolves the constraint, verifies the tarball's sha256 before extracting, and
+  refuses absolute or `..` members. Registry entries may now carry `tarball` + `sha256` instead of
+  `git`.
+
+
 ## 2.12.1 — 2026-12-07
 
 - `gama_semver` and `gama_attest` were missing from `py-modules`, so a wheel installed from PyPI

@@ -109,10 +109,14 @@ def _validate(data: object) -> dict:
             for version, fields in versions.items():
                 if not isinstance(fields, dict):
                     raise _fail("package %r: version %r must be an object" % (name, version))
-                if not isinstance(fields.get("git"), str) or not fields.get("git"):
-                    raise _fail("package %r %s: 'git' must be a non-empty string" % (name, version))
+                if not ((isinstance(fields.get("git"), str) and fields.get("git"))
+                        or (isinstance(fields.get("tarball"), str) and fields.get("tarball")
+                            and isinstance(fields.get("sha256"), str) and fields.get("sha256"))):
+                    raise _fail("package %r %s: needs 'git' or 'tarball' + 'sha256'" % (name, version))
             continue
-        for field in ("version", "git"):
+        if not entry.get("git") and not (entry.get("tarball") and entry.get("sha256")):
+            raise _fail("package %r: needs 'git' or 'tarball' + 'sha256'" % (name,))
+        for field in ("version",):
             value = entry.get(field)
             if not isinstance(value, str) or not value:
                 raise _fail("package %r: %r must be a non-empty string" % (name, field))
@@ -466,3 +470,69 @@ def add_dependency(root: pathlib.Path, name: str, entry: dict) -> bool:
     if updated != original:
         cfg.write_text(updated, encoding="utf-8")
     return True
+
+
+# --------------------------------------------------------------------------- hosted fetch
+class FetchError(RuntimeError):
+    pass
+
+
+def fetch_remote(registry_url: str, name: str, constraint: str | None = None,
+                 dest: "pathlib.Path" | None = None, timeout: int = 30) -> dict:
+    """Download and verify one package from a hosted registry.
+
+    The index is fetched over HTTP(S), resolved with the semver rules, then the entry's `tarball`
+    is downloaded and its `sha256` is checked before anything is extracted. Extraction refuses
+    absolute paths and `..` members.
+    """
+    import hashlib
+    import io
+    import pathlib as _pl
+    import tarfile
+    import urllib.parse
+    import urllib.request
+
+    base = registry_url.rstrip("/")
+    index_url = base + "/index.json"
+    try:
+        with urllib.request.urlopen(index_url, timeout=timeout) as response:
+            raw = response.read(1 << 20)
+    except Exception as exc:                                  # noqa: BLE001
+        raise FetchError("cannot read %s: %s" % (index_url, exc)) from None
+    try:
+        index = json.loads(raw.decode("utf-8"))
+    except ValueError:
+        raise FetchError("%s is not JSON" % index_url) from None
+    index = _validate(index)
+    entry = resolve(index, name, constraint if constraint not in ("", "*") else None)
+    raw = index.get("packages", {}).get(name, {}) or {}
+    fields = (raw.get("versions", {}) or {}).get(entry.get("version")) if "versions" in raw else raw
+    fields = fields if isinstance(fields, dict) else {}
+    tarball = fields.get("tarball") or raw.get("tarball")
+    if not tarball:
+        raise FetchError("registry entry for %s has no 'tarball'" % name)
+    want = fields.get("sha256") or raw.get("sha256")
+    if not want:
+        raise FetchError("registry entry for %s has no 'sha256'" % name)
+    url = urllib.parse.urljoin(base + "/", tarball)
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as response:
+            blob = response.read(64 << 20)
+    except Exception as exc:                                  # noqa: BLE001
+        raise FetchError("cannot download %s: %s" % (url, exc)) from None
+    digest = hashlib.sha256(blob).hexdigest()
+    if digest != want:
+        raise FetchError("sha256 mismatch for %s: got %s, expected %s" % (name, digest, want))
+    target = _pl.Path(dest or "gamal_modules") / name
+    target.mkdir(parents=True, exist_ok=True)
+    try:
+        with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as archive:
+            for member in archive.getmembers():
+                member_path = _pl.PurePosixPath(member.name)
+                if member_path.is_absolute() or ".." in member_path.parts:
+                    raise FetchError("refusing unsafe path in %s: %s" % (name, member.name))
+            archive.extractall(target)
+    except tarfile.TarError as exc:
+        raise FetchError("bad tarball for %s: %s" % (name, exc)) from None
+    return {"name": name, "version": entry.get("version"), "sha256": digest,
+            "path": str(target), "bytes": len(blob)}
