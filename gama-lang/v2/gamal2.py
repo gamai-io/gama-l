@@ -7228,6 +7228,18 @@ def main(argv=None):
         return play(argv[1:])
     if argv and argv[0] == "replay":
         return replay(argv[1:])
+    if argv and argv[0] == "guide":
+        import gama_l_docs
+        name = argv[1] if len(argv) > 1 else "agents"
+        try:
+            sys.stdout.write(gama_l_docs.read(name))
+        except KeyError as exc:
+            print("guide: %s" % exc, file=sys.stderr)
+            return 2
+        return 0
+    if argv and argv[0] == "serve":
+        import gama_serve
+        return gama_serve.main(argv[1:])
     if argv and argv[0] == "schema":
         return schema_main(argv[1:])
     if argv and argv[0] == "new":
@@ -7276,10 +7288,12 @@ def main(argv=None):
         return ir_main(argv[1:])
     ap = argparse.ArgumentParser(
         prog="gamal2",
-        epilog=("also: gama-l schema [FILE] (surface as JSON), gama-l new --schema spec.json "
+        epilog=("also: gama-l guide [agents|claude|skill|review|spec|llms] (the authoring documents), "
+                "gama-l serve (HTTP check/run for other agents), "
+                "gama-l schema [FILE] (surface as JSON), gama-l new --schema spec.json "
                 "(typed skeleton), gama-l receipt verify|countersign|wrap, gama-l route, "
                 "gama-l play, gama-l replay, gama-l ask"))
-    ap.add_argument("cmd", choices=["run", "check", "fmt", "test", "lsp", "doctor", "examples", "play", "replay", "ask"], nargs="?", default="run")
+    ap.add_argument("cmd", choices=["run", "check", "fmt", "test", "lsp", "doctor", "examples", "play", "replay", "ask", "serve", "guide"], nargs="?", default="run")
     ap.add_argument("file", nargs="?")
     ap.add_argument("--interactive", action="store_true")
     ap.add_argument("--check", action="store_true",

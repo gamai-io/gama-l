@@ -3,10 +3,10 @@
 Status: shipped in **gama-l 2.1.0** as an optional layer; the core language (types, effects,
 `prove`/`verify`, receipts) is unchanged. The decision gate needs `gama-decision`; without it the
 agent loop refuses rather than bypasses. Everything else has no new dependency. Every claim here has a test in
-`core/tests/`; the file name is given next to the feature.
+`gama-lang/v2/tests/`; the file name is given next to the feature.
 
 A program is still one `.gm` file run with `gama-l run file.gm`. The base language — types, records, effects, `match`, `sql`, `prove`/
-`verify`, receipts, `replay` — is the one described in `core/CONFORMANCE.md` and is not repeated.
+`verify`, receipts, `replay` — is the one described in `gama-lang/v2/CONFORMANCE.md` and is not repeated.
 
 ---
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.5.0 — 2026-12-07
+
+- **`gama-l serve`**: the compiler as a local HTTP service, for agents that are not Python.
+  `POST /check` returns the same JSON diagnostics as the CLI, `POST /run` returns stdout, the
+  receipts and the verifier's verdict, `GET /schema` returns the surface, and `/` is a small
+  playground page. Binds 127.0.0.1 by default; `GAMA_L_SERVE_TOKEN` turns on bearer auth (the
+  playground page stays public so a human can still open it).
+
+
 ## 2.4.0 — 2026-12-07
 
 - **`E_CONTRACT`**: `check` now validates every `requires`/`ensures` clause without a solver — the
