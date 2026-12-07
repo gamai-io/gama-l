@@ -10,6 +10,7 @@ Skeleton from JSON schema: `gama-l new --schema spec.json --full`
 
 - [GAMA-L](README.md)
 - [Agent authoring guide](AGENTS.md)
+- [Claude-specific short guide](CLAUDE.md)
 - [Agent layer specification](SPEC_AGENT.md)
 - [Reviewer commands](REVIEW.md)
 - [Language reference](gama-lang/v2/README.md)
