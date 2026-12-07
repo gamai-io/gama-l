@@ -4985,6 +4985,43 @@ def check(src: str):
     Checker().program(ast)
     return ast
 
+def check_all_errors(src: str) -> list:
+    """One error per top-level statement, in source order. Declarations are registered first.
+
+    A checker that raises stops at the first problem; for an agent repairing a file it is far more
+    useful to see every independent failure at once. Function bodies still fail fast (one error per
+    function), which is the granularity a repair loop works at.
+    """
+    tree = parse(src)
+    decl_types = tuple(t for t in (globals().get("RecordDecl"), globals().get("EnumDecl"),
+                                   globals().get("Fn"), globals().get("TypeAlias"))
+                       if isinstance(t, type))
+    base = Checker()
+    errors = []
+    bodies = []
+    for stmt in tree:
+        if isinstance(stmt, decl_types):
+            try:
+                base.stmt(stmt, None)
+            except GamaError as exc:
+                errors.append(exc)
+        else:
+            bodies.append(stmt)
+    for stmt in bodies:
+        fresh = Checker()
+        fresh.funcs = base.funcs
+        fresh.records = base.records
+        fresh.enums = base.enums
+        fresh.enum_params = base.enum_params
+        fresh.enum_bounds = base.enum_bounds
+        fresh.type_aliases = base.type_aliases
+        try:
+            fresh.stmt(stmt, None)
+        except GamaError as exc:
+            errors.append(exc)
+    return errors
+
+
 def check_file(path: str):
     ast = load_file(path); Checker().program(ast); return ast
 
@@ -7087,6 +7124,14 @@ def _version():
         return "unknown"
 
 
+def _error_code(exc) -> str:
+    name = type(exc).__name__
+    return ("E_CONTRACT" if name == "GamaContractError"
+            else "E_TYPE" if name == "GamaTypeError"
+            else "E_RUNTIME" if name in ("GamaRuntimeError", "ReturnSignal")
+            else "E_SYNTAX")
+
+
 JSON_TYPES = {"string": "Text", "number": "Decimal", "integer": "Int",
               "boolean": "Bool", "array": "List", "object": "Json"}
 
@@ -7302,6 +7347,8 @@ def main(argv=None):
                     help="fmt: rewrite the file in place with the formatted source")
     ap.add_argument("--width", type=int, default=88,
                     help="fmt: soft column limit for wrapping long expressions (default 88)")
+    ap.add_argument("--all-errors", action="store_true",
+                    help="report one error per top-level statement instead of stopping at the first")
     ap.add_argument("--json-errors", action="store_true",
                     help="print diagnostics as one JSON object on stdout (for programs that write .gm)")
     a = ap.parse_intermixed_args(argv)
@@ -7338,6 +7385,23 @@ def main(argv=None):
         print("usage: gamal2.py run FILE.gm"); return 2
     try:
         if a.cmd == "check":
+            if a.all_errors:
+                src = pathlib.Path(a.file).read_text(encoding="utf-8")
+                problems = check_all_errors(src)
+                if not problems:
+                    print(json.dumps({"ok": True, "file": a.file}) if a.json_errors else "OK")
+                    return 0
+                if a.json_errors:
+                    print(json.dumps({"ok": False, "errors": [{
+                        "code": _error_code(p),
+                        "kind": type(p).__name__,
+                        "message": str(p),
+                        "line": getattr(p, "line", None),
+                        "col": getattr(p, "col", None)} for p in problems]}, ensure_ascii=False))
+                else:
+                    for p in problems:
+                        print("%s: %s" % (type(p).__name__, p), file=sys.stderr)
+                return 1
             check_file(a.file)
             print(json.dumps({"ok": True, "file": a.file}) if a.json_errors else "OK")
             return 0

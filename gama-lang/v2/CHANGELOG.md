@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.6.0 — 2026-12-07
+
+- **`check --all-errors`**: one diagnostic per top-level statement instead of stopping at the
+  first, so a repair loop sees every independent failure in one call. Declarations are checked
+  first; a function body still fails fast, which is the granularity a repair works at.
+- The VS Code extension declares its repository (it packages to a 19 KB `.vsix`; publication is a
+  separate, deliberate step).
+- A held-out 40-line task (`09_erp_posting`) is in the agent-written set: three line items, PDV 17%,
+  a contract, a receipt. Both models passed zero-shot (claude first attempt, codex after one repair);
+  the expected output is `NET 820.00 / PDV 139.40 / GROSS 959.40`.
+
+
 ## 2.5.0 — 2026-12-07
 
 - **`gama-l serve`**: the compiler as a local HTTP service, for agents that are not Python.

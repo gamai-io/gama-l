@@ -76,5 +76,10 @@
         }
       }
     }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gamai-io/gama-l.git",
+    "directory": "gama-lang/v2/vscode"
   }
 }

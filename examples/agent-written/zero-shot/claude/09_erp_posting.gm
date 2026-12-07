@@ -1,0 +1,27 @@
+# written by claude (claude-sonnet-4-6) on 2026-12-07, task 09_erp_posting, attempt 1 of 3, zero-shot
+# prompt_sha256 91a5db688f94df34
+
+let cable_net: Decimal = 2.0 * 120.00
+let panel_net: Decimal = 1.0 * 340.00
+let labor_net: Decimal = 3.0 * 80.00
+
+let net: Decimal = cable_net + panel_net + labor_net
+
+let pdv: Decimal = round(net * 0.17, 2)
+let gross: Decimal = net + pdv
+
+fn check_total(net: Decimal) -> Bool
+  requires net > 0
+  ensures result == true
+{
+  return net > 0
+}
+
+let ok: Bool = check_total(net)
+
+print "NET " + text(round(net, 2))
+print "PDV " + text(pdv)
+print "GROSS " + text(round(gross, 2))
+
+prove invoice.posted = { konto: "211008", net: net, pdv: pdv, gross: gross }
+verify invoice.posted

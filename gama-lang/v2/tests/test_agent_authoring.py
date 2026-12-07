@@ -69,6 +69,17 @@ class SchemaTests(unittest.TestCase):
             self.assertTrue(info["functions"][0]["tool"])
 
 
+    def test_all_errors_reports_every_statement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "multi.gm"
+            path.write_text('let a: Int = "x"\nlet b: Bool = 1\nprint c\n')
+            done = _run(["check", str(path), "--json-errors", "--all-errors"])
+            self.assertEqual(done.returncode, 1)
+            errors = json.loads(done.stdout)["errors"]
+            self.assertEqual(len(errors), 3)
+            self.assertEqual([e["line"] for e in errors], [1, 2, 3])
+            self.assertTrue(all(e["code"] == "E_TYPE" for e in errors))
+
 class SkeletonTests(unittest.TestCase):
     SCHEMA = {"title": "Invoice", "properties": {
         "id": {"type": "string"}, "amount": {"type": "number"}, "paid": {"type": "boolean"}}}

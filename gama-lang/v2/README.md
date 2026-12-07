@@ -19,7 +19,8 @@ decision, executes once, and emits a receipt that anyone can check offline.
 - **agents are the first author.** An agent gets `gama-l schema` (the surface
   as JSON), `gama-l new --schema spec.json` (a typed skeleton from a JSON schema) and
   `gama-l check FILE --json-errors` (one JSON object with stable codes `E_SYNTAX` / `E_TYPE` /
-  `E_RUNTIME`, line and column). `AGENTS.md` is the authoring guide; `skills/gama-l/SKILL.md` is the
+  `E_RUNTIME` / `E_CONTRACT`, line and column), with `--all-errors` reporting one failure per
+  top-level statement instead of stopping at the first. `AGENTS.md` is the authoring guide; `skills/gama-l/SKILL.md` is the
   same for a skill-aware client
 - `gama-os/` in this repository is an experiment (a 93-line provisioner), not an operating system
 - an optional agent layer (2.1): `ask_json` / `infer` with declared shapes, `spawn` / `await` under a

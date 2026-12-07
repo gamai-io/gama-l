@@ -42,6 +42,12 @@ def main(argv=None) -> int:
             continue
         shutil.copyfile(gm, destination)
         copied += 1
+    existing = set()
+    if log_path.exists():
+        for line in log_path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                r = json.loads(line)
+                existing.add((r.get("arm"), r.get("model"), r.get("task"), r.get("at")))
     records = []
     source_log = src / "log.jsonl"
     if source_log.exists():
@@ -53,6 +59,9 @@ def main(argv=None) -> int:
             record["model"] = a.model
             if "zero_shot" not in record:
                 record["zero_shot"] = a.arm == "zero-shot"
+            if (record.get("arm"), record.get("model"), record.get("task"),
+                    record.get("at")) in existing:
+                continue
             records.append(record)
         with log_path.open("a", encoding="utf-8") as fh:
             for record in records:

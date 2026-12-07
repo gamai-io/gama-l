@@ -1,0 +1,27 @@
+# written by codex (codex-cli) on 2026-12-07, task 09_erp_posting, attempt 2 of 3, zero-shot
+# prompt_sha256 8a136f380e9d4049
+
+record Line { name: Text, qty: Int, price: Decimal }
+record Posting { konto: Text, net: Decimal, pdv: Decimal, gross: Decimal }
+
+let items = [Line { name: "Cable", qty: 2, price: 120.00 }, Line { name: "Panel", qty: 1, price: 340.00 }, Line { name: "Labor", qty: 3, price: 80.00 }]
+
+fn check_total(net: Decimal) -> Bool
+  requires net > 0
+  ensures result == true
+{
+  return net > 0
+}
+
+fn line_total(q: Int, p: Decimal) -> Decimal = round(number(text(q)) * p, 2)
+
+let net = round(number(text(2)) * 120.00 + number(text(1)) * 340.00 + number(text(3)) * 80.00, 2)
+let pdv = round(net * 0.17, 2)
+let gross = net + pdv
+
+print text("NET ") + text(round(net, 2))
+print text("PDV ") + text(round(pdv, 2))
+print text("GROSS ") + text(round(gross, 2))
+
+prove invoice.posted = Posting { konto: "211008", net: net, pdv: pdv, gross: gross }
+verify invoice.posted

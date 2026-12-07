@@ -14,7 +14,7 @@ Two arms, because they measure different things:
   examples similar to tasks 01-05, so this arm measures copy-fidelity, not authoring. It
   is kept because it is honest data, and because the repair rate is still informative.
 
-Models: claude, codex · tasks: 8 · runs: 16
+Models: claude, codex · tasks: 9 · runs: 18
 
 | arm | task | model | ok | attempts | first error |
 |---|---|---|---|---|---|
@@ -34,7 +34,9 @@ Models: claude, codex · tasks: 8 · runs: 16
 | zero-shot | 07_discount | codex | yes | 1 | — |
 | zero-shot | 08_two_proofs | claude | yes | 1 | — |
 | zero-shot | 08_two_proofs | codex | yes | 1 | — |
+| zero-shot | 09_erp_posting | claude | yes | 1 | — |
+| zero-shot | 09_erp_posting | codex | yes | 2 | check: [{'code': 'E_SYNTAX', 'kind': 'GamaError', 'message': |
 
-First attempt passed: **12**. Passed after a repair round: **2**. Failed: **2**.
+First attempt passed: **13**. Passed after a repair round: **3**. Failed: **2**.
 
 Raw log: `examples/agent-written/log.jsonl`.
