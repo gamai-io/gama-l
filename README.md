@@ -15,6 +15,14 @@ pip install gama-l
 gama-l examples --out examples && gama-l run examples/invoice.gm
 ```
 
+A 60-second demo:
+
+```bash
+cd examples/agent && ./demo.sh
+# 1. tool + posting + receipt (no network)   2. verify in another process
+# 3. the live agent loop, if GAMA_L_ASK_URL is set
+```
+
 Since 2.1 there is also an optional agent layer: `ask_json` / `infer` (the answer must match a
 declared shape), `spawn` / `await` under a shared `budget`, `grant` / `revoke`, `tool`
 declarations and an `agent` loop whose tool calls pass a decision gate first. See

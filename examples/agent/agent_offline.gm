@@ -1,0 +1,16 @@
+# 60-second demo, offline path: a declared tool, a posting, a receipt, a second-process check.
+tool lookup_price(sku: Text) -> Decimal {
+  if sku == "A" { return 199.00 }
+  return 249.00
+}
+
+grant tool.lookup_price
+let price = lookup_price("A")
+
+prove quote = {
+  sku: "A",
+  price: price,
+  pdv_rate: 0.17,
+  total: round(price * 1.17, 2)
+}
+verify quote

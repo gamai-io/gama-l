@@ -1,0 +1,9 @@
+# 60-second demo, live path: the model picks the tool, the gate checks the call first.
+tool lookup_price(sku: Text) -> Decimal {
+  if sku == "A" { return 199.00 }
+  return 249.00
+}
+
+grant model
+grant tool.lookup_price
+print agent("What does sku A cost?", 3)
