@@ -18,6 +18,8 @@ pip install gama-l
 gama-l examples --out examples && gama-l run examples/invoice.gm
 ```
 
+![run, verify, change one digit, verify fails](docs/demo.png)
+
 A 60-second demo:
 
 ```bash
