@@ -25,6 +25,13 @@ decision, executes once, and emits a receipt that anyone can check offline.
   distinct keys), and `receipt qr` emits a 272-character TLV blob (head, count, key id, signature)
   that a scanner checks offline. Without `--pubkey` the scan checks only the shape and says so
   (`signature_checked: false`); with it, the signature and the signer are checked. `canon` / `doc_digest` give the named canonical form `gama-l.jcs1`
+- **a closing that can be recomputed**: `receipt close LEDGER --key issuer.key` recomputes the whole
+  chain and emits a signed `gama-l.close/1` record naming the window (`from_index`/`to_index`),
+  `head`, `records_digest`, per-account totals, `accounts_digest` and `prev_close`; `receipt
+  close-verify CLOSE --ledger L` recomputes every field and reports which one moved. Amounts must be
+  decimal strings in a known currency — a float, a missing amount, a third decimal in BAM or two
+  currencies in one account is refused (`close_float_amount`, `close_not_amount`, `close_scale`,
+  `close_mixed_currency`) rather than summed into a wrong total
 - **a fiscal document chain** (`gama-l.invoice/1`): `receipt doc-chain FILE --seal OUT` assigns each
   document a `pih` (previous id, 64 zeros for the first) and a `doc_id` = digest of the canonical
   document including `pih`; `receipt doc-chain` then reports `doc_id_mismatch`, `broken_chain`,

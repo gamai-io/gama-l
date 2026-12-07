@@ -1,5 +1,27 @@
 # Changelog
 
+## 3.10.0 — 2026-12-08
+
+`gama-l close` — the trial balance over a receipt chain, designed from a review by both sisters
+(claude and codex answered independently; their agreed field list is what shipped).
+
+- `receipt close LEDGER [--from N] [--to N] [--previous CLOSE] [--key SEED]` recomputes every hash
+  and every `prev` link, then emits `gama-l.close/1`: `from_index`/`to_index`, `count`, `first_prev`,
+  `head`, `records_digest` (sha256 over the record hashes in order), `accounts`, `accounts_digest`,
+  `total`, `prev_close` and a `close_id` over the canonical body. With a key it is Ed25519-signed.
+- `receipt close-verify CLOSE --ledger L [--pubkey FILE]` recomputes the window from the ledger and
+  reports `head_mismatch`, `records_digest_mismatch`, `accounts_digest_mismatch`, `total_mismatch`,
+  `close_id_mismatch`, `bad_signature`, `wrong_signer`.
+- Refused rather than guessed: `close_not_amount` (a receipt with no `amount`/`currency`),
+  `close_float_amount` (a float/int/bool where a decimal string belongs), `close_scale` (more
+  decimals than ISO 4217 allows), `close_mixed_currency`, `close_unknown_currency`,
+  `close_chain_broken`, `close_hash_mismatch`, `close_gap` (a closing that does not continue the
+  previous one), `close_prev_mismatch`, `close_empty_period`, `close_range_outside`.
+- The docs sentence, as the sisters insisted: a closing proves the named receipts existed,
+  were unaltered, and total to the stated amounts — it is not an audit opinion and it cannot see a
+  receipt that was never written.
+
+
 ## 3.9.1 — 2026-12-07
 
 Both remaining findings from the external review of 3.8.0:

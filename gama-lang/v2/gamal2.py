@@ -7301,6 +7301,17 @@ def receipt_main(argv=None) -> int:
     cd_.add_argument("--chain", default=None,
                      help="comma-separated ancestor files, root first; every hop must narrow")
     cd_.add_argument("--pubkey", default=None)
+    cl = sub.add_parser("close", help="sum a range of receipts into a signed closing record")
+    cl.add_argument("path")
+    cl.add_argument("--from", dest="start", type=int, default=None)
+    cl.add_argument("--to", dest="end", type=int, default=None)
+    cl.add_argument("--previous", default=None, help="the previous closing record (JSON)")
+    cl.add_argument("--key", default=None, help="sign the closing with this 32-byte seed")
+    cl.add_argument("--out", default=None)
+    cv = sub.add_parser("close-verify", help="recompute a closing from its ledger")
+    cv.add_argument("path")
+    cv.add_argument("--ledger", default=None)
+    cv.add_argument("--pubkey", default=None)
     dc = sub.add_parser("doc-digest", help="digest one fiscal document under a named profile")
     dc.add_argument("path")
     dc.add_argument("--profile", default=None)
@@ -7400,6 +7411,44 @@ def receipt_main(argv=None) -> int:
             result["ok"] = result["ok"] and verdict["ok"]
             if not verdict["ok"]:
                 result["problems"] = result["problems"] + verdict["problems"]
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["ok"] else 1
+
+    if a.action in ("close", "close-verify"):
+        import gama_close
+        if not os.path.exists(a.path):
+            print("receipt %s: no such file: %s" % (a.action, a.path), file=sys.stderr)
+            return 2
+        try:
+            if a.action == "close":
+                previous = None
+                if a.previous:
+                    previous = json.loads(pathlib.Path(a.previous).read_text(encoding="utf-8"))
+                body = gama_close.build(a.path, a.start, a.end, previous)
+                if a.key:
+                    raw = pathlib.Path(a.key).read_bytes()
+                    seed = raw if len(raw) == 32 else bytes.fromhex(
+                        raw.decode("utf-8", "ignore").strip())
+                    body = gama_close.sign(body, seed)
+                text = json.dumps(body, ensure_ascii=False, indent=1)
+                if a.out:
+                    with open(a.out, "w", encoding="utf-8") as fh:
+                        fh.write(text + "\n")
+                print(text)
+                return 0
+            closing = json.loads(pathlib.Path(a.path).read_text(encoding="utf-8"))
+            key = None
+            if a.pubkey:
+                raw = pathlib.Path(a.pubkey).read_bytes()
+                key = raw if len(raw) == 32 else bytes.fromhex(
+                    raw.decode("utf-8", "ignore").strip())
+            result = gama_close.verify(closing, a.ledger, key)
+        except gama_close.CloseError as exc:
+            print("receipt %s: %s" % (a.action, exc), file=sys.stderr)
+            return 2
+        except ValueError as exc:
+            print("receipt %s: not JSON: %s" % (a.action, exc), file=sys.stderr)
+            return 2
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
 

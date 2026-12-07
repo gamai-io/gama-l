@@ -1,0 +1,149 @@
+"""A closing that can be recomputed — and the arithmetic it refuses to guess."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import gama_close as C
+
+PROGRAM = """
+prove inv1 = { account: "1200", currency: "BAM", amount: "117.00" }
+prove inv2 = { account: "1200", currency: "BAM", amount: "234.00" }
+prove inv3 = { account: "6000", currency: "BAM", amount: "50.00" }
+"""
+
+
+class ClosingTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.ledger = self.dir / "l.jsonl"
+        self._write(PROGRAM)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _write(self, program):
+        (self.dir / "p.gm").write_text(program)
+        env = dict(os.environ, PYTHONPATH=str(ROOT), GAMA_L_PROOF_LEDGER=str(self.ledger))
+        done = subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "run", "p.gm"],
+                              cwd=str(self.dir), env=env, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def _append_raw(self, value):
+        """Append a record with a valid hash but an arbitrary value (no interpreter in the way)."""
+        import gama_receipt as R
+        records = R.load_records(str(self.ledger))
+        prev = records[-1]["sha256"] if records else "GENESIS"
+        record = {"name": "raw%d" % (len(records) + 1), "value": value, "prev": prev}
+        record["sha256"] = R.record_hash(record)
+        record["id"] = record["sha256"][:16]
+        with open(self.ledger, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record) + "\n")
+
+    def test_the_totals_are_the_ones_in_the_receipts(self):
+        body = C.build(str(self.ledger))
+        self.assertEqual(body["accounts"]["1200"]["total"], "351.00")
+        self.assertEqual(body["accounts"]["6000"]["total"], "50.00")
+        self.assertEqual(body["total"], "401.00")
+        self.assertEqual(body["count"], 3)
+
+    def test_a_closing_verifies_against_its_own_ledger(self):
+        body = C.build(str(self.ledger))
+        result = C.verify(body, str(self.ledger))
+        self.assertTrue(result["ok"], result)
+        self.assertTrue(result["recomputed"])
+
+    def test_a_changed_total_is_caught(self):
+        body = C.build(str(self.ledger))
+        body["accounts"]["1200"]["total"] = "999.00"
+        result = C.verify(body, str(self.ledger))
+        self.assertFalse(result["ok"])
+        self.assertTrue(any(item.endswith("_mismatch") for item in result["problems"]))
+
+    def test_a_removed_receipt_changes_the_records_digest(self):
+        body = C.build(str(self.ledger))
+        lines = self.ledger.read_text().splitlines()
+        self.ledger.write_text("\n".join([lines[0], lines[2]]) + "\n")
+        result = C.verify(body, str(self.ledger))
+        self.assertFalse(result["ok"])
+        self.assertIn("close_chain_broken", result["problems"])
+
+    def test_a_float_amount_is_refused(self):
+        self._append_raw({"account": "1", "currency": "BAM", "amount": 10.5})
+        with self.assertRaises(C.CloseError) as caught:
+            C.build(str(self.ledger))
+        self.assertEqual(caught.exception.code, "close_float_amount")
+
+    def test_a_receipt_without_an_amount_is_refused_not_skipped(self):
+        self._write('prove note = { text: "no money here" }\n')
+        with self.assertRaises(C.CloseError) as caught:
+            C.build(str(self.ledger))
+        self.assertEqual(caught.exception.code, "close_not_amount")
+
+    def test_two_currencies_in_one_account_are_refused(self):
+        self._write('prove e = { account: "1200", currency: "EUR", amount: "9.00" }\n')
+        with self.assertRaises(C.CloseError) as caught:
+            C.build(str(self.ledger))
+        self.assertEqual(caught.exception.code, "close_mixed_currency")
+
+    def test_a_third_decimal_in_bam_is_refused(self):
+        self._write('prove e = { account: "1", currency: "BAM", amount: "1.001" }\n')
+        with self.assertRaises(C.CloseError) as caught:
+            C.build(str(self.ledger))
+        self.assertEqual(caught.exception.code, "close_scale")
+
+    def test_a_closing_range_must_continue_the_previous_one(self):
+        first = C.build(str(self.ledger), 1, 2)
+        with self.assertRaises(C.CloseError) as caught:
+            C.build(str(self.ledger), 3, 3, dict(first, **{"to_index": 1}))
+        self.assertEqual(caught.exception.code, "close_gap")
+        second = C.build(str(self.ledger), 3, 3, first)
+        self.assertEqual(second["prev_close"], first["close_id"])
+
+    def test_a_signed_closing_reports_a_wrong_signer(self):
+        seed = os.urandom(32)
+        body = C.sign(C.build(str(self.ledger)), seed)
+        self.assertTrue(C.verify(body, str(self.ledger))["ok"])
+        other = __import__("gama_receipt").ed25519_public_key(os.urandom(32))
+        self.assertIn("wrong_signer", C.verify(body, str(self.ledger), other)["problems"])
+
+    def test_an_empty_ledger_is_refused(self):
+        empty = self.dir / "empty.jsonl"
+        empty.write_text("")
+        with self.assertRaises(C.CloseError) as caught:
+            C.build(str(empty))
+        self.assertEqual(caught.exception.code, "close_empty_period")
+
+
+class CloseCliTests(unittest.TestCase):
+    def test_close_then_verify_round_trips_and_reports_a_bad_ledger(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            ledger = d / "l.jsonl"
+            (d / "p.gm").write_text(PROGRAM)
+            env = dict(os.environ, PYTHONPATH=str(ROOT), GAMA_L_PROOF_LEDGER=str(ledger))
+            subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "run", "p.gm"], cwd=str(d),
+                           env=env, check=True, capture_output=True)
+            subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "receipt", "keygen",
+                            str(d / "k.key")], env=env, check=True, capture_output=True)
+            made = subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "receipt", "close",
+                                   str(ledger), "--key", str(d / "k.key"), "--out", str(d / "c.json")],
+                                  env=env, capture_output=True, text=True)
+            self.assertEqual(made.returncode, 0, made.stderr)
+            checked = subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "receipt",
+                                      "close-verify", str(d / "c.json"), "--ledger", str(ledger),
+                                      "--pubkey", str(d / "k.key.pub")],
+                                     env=env, capture_output=True, text=True)
+            self.assertEqual(checked.returncode, 0, checked.stdout)
+            self.assertTrue(json.loads(checked.stdout)["ok"])
+
+
+if __name__ == "__main__":
+    unittest.main()

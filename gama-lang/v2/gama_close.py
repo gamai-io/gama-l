@@ -1,0 +1,202 @@
+"""A closing record: a trial balance over the receipts, bound to the receipts that produced it.
+
+A closing is the moment a book is summed and signed. The useful part is not the total — anyone can
+add numbers — it is the binding: the closing names *which* receipts it summed (`from_index`, `to_index`,
+`head`, `records_digest`) and *which closing came before it* (`prev_close`). An auditor who is shown
+only the totals cannot tell whether a receipt was quietly dropped; an auditor who is shown those
+fields can recompute the whole thing and find out.
+
+What this refuses, on purpose:
+
+    close_not_amount      a receipt whose value has no `amount`/`currency` (counting it as zero is
+                          how a book quietly loses a row)
+    close_float_amount    a float, int or bool where a decimal string belongs
+    close_scale           more decimals than the currency has minor units
+    close_mixed_currency  two currencies in one account and no conversion
+    close_chain_broken    a record whose `prev` does not point at the record before it
+    close_gap             a closing whose range does not continue the previous one
+
+What it does not do: it does not prove the amounts are true, and it does not see receipts that were
+never written. The docstring says so because a receipt that proves only the bytes must not be sold
+as an audit opinion.
+"""
+from __future__ import annotations
+
+import base64
+import datetime
+import hashlib
+import json
+from decimal import Decimal, InvalidOperation
+
+import gama_canon
+import gama_money
+import gama_receipt as R
+
+SCHEME = "gama-l.close/1"
+GENESIS = "0" * 64
+
+
+class CloseError(ValueError):
+    """A closing that must not be produced. `code` is stable and printable."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__("%s: %s" % (code, message))
+        self.code = code
+        self.message = message
+
+
+def _amount_of(record: dict) -> tuple[str, str, str]:
+    """(account, currency, amount as a decimal string) or a refusal."""
+    value = record.get("value")
+    if not isinstance(value, dict):
+        raise CloseError("close_not_amount",
+                         "receipt %s has no object value" % record.get("id", "?"))
+    amount = value.get("amount")
+    currency = value.get("currency")
+    if amount is None or not currency:
+        raise CloseError("close_not_amount",
+                         "receipt %s has no amount/currency" % record.get("id", "?"))
+    if isinstance(amount, bool) or isinstance(amount, (int, float)):
+        raise CloseError("close_float_amount",
+                         "receipt %s states %r, not a decimal string" % (record.get("id", "?"), amount))
+    text = str(amount).strip()
+    try:
+        Decimal(text)
+    except InvalidOperation:
+        raise CloseError("close_not_amount",
+                         "receipt %s amount %r is not a number" % (record.get("id", "?"), amount)) from None
+    try:
+        units = gama_money.minor_units(str(currency))
+    except gama_money.MoneyError:
+        raise CloseError("close_unknown_currency",
+                         "receipt %s uses %r, which is not in ISO 4217" %
+                         (record.get("id", "?"), currency)) from None
+    if "." in text and len(text.split(".", 1)[1]) > units:
+        raise CloseError("close_scale",
+                         "receipt %s states %s %s, whose minor unit has %d decimals"
+                         % (record.get("id", "?"), text, currency, units))
+    account = value.get("account")
+    return (str(account) if account is not None else "unassigned"), str(currency).upper(), text
+
+
+def _records_digest(records: list) -> str:
+    body = "".join(str(R.record_hash(rec)) for rec in records)
+    return hashlib.sha256(body.encode()).hexdigest()
+
+
+def _accounts(records: list) -> dict:
+    totals: dict = {}
+    for record in records:
+        account, currency, amount = _amount_of(record)
+        slot = totals.setdefault(account, {"currency": currency, "count": 0, "total": Decimal(0)})
+        if slot["currency"] != currency:
+            raise CloseError("close_mixed_currency",
+                             "account %s holds both %s and %s; convert before closing"
+                             % (account, slot["currency"], currency))
+        slot["count"] += 1
+        slot["total"] += Decimal(amount)
+    return {account: {"currency": slot["currency"], "count": slot["count"],
+                      "total": str(gama_money.quantize(slot["total"], slot["currency"]))}
+            for account, slot in sorted(totals.items())}
+
+
+def build(ledger_path: str, start: int | None = None, end: int | None = None,
+          previous: dict | None = None) -> dict:
+    """Recompute the chain and sum the receipts in [start, end] into a closing body."""
+    records = R.load_records(ledger_path)
+    if not records:
+        raise CloseError("close_empty_period", "the ledger has no receipts")
+    for index, record in enumerate(records, 1):
+        if R.record_hash(record) != record.get("sha256"):
+            raise CloseError("close_hash_mismatch", "record %d does not hash to its own digest"
+                             % index)
+    for index in range(1, len(records)):
+        if str(records[index].get("prev")) != str(records[index - 1].get("sha256")):
+            raise CloseError("close_chain_broken", "record %d does not link to record %d"
+                             % (index + 1, index))
+    low = int(start) if start is not None else 1
+    high = int(end) if end is not None else len(records)
+    if low < 1 or high > len(records) or low > high:
+        raise CloseError("close_range_outside",
+                         "range %d..%d is outside a ledger of %d receipts" % (low, high, len(records)))
+    window = records[low - 1:high]
+    first_prev = str(window[0].get("prev") or "GENESIS")
+    head = str(window[-1].get("sha256"))
+    prev_close = "GENESIS"
+    if previous:
+        if int(previous.get("to_index", -1)) != low - 1:
+            raise CloseError("close_gap", "previous closing ends at record %s, this one starts at %d"
+                             % (previous.get("to_index"), low))
+        if str(previous.get("head")) != first_prev:
+            raise CloseError("close_prev_mismatch",
+                             "previous closing names head %s, this window starts after %s"
+                             % (previous.get("head"), first_prev))
+        prev_close = str(previous.get("close_id"))
+    accounts = _accounts(window)
+    body = {
+        "scheme": SCHEME,
+        "ledger": str(ledger_path).split("/")[-1],
+        "from_index": low,
+        "to_index": high,
+        "count": len(window),
+        "first_prev": first_prev,
+        "head": head,
+        "records_digest": _records_digest(window),
+        "accounts": accounts,
+        "accounts_digest": gama_canon.digest(accounts, SCHEME + ".accounts"),
+        "prev_close": prev_close,
+        "total": str(sum((Decimal(item["total"]) for item in accounts.values()), Decimal(0))),
+        "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+    }
+    body["close_id"] = gama_canon.digest(body, SCHEME)
+    return body
+
+
+def sign(body: dict, seed: bytes) -> dict:
+    """Attach the same Ed25519 signature the receipts use, over the close id."""
+    public = R.ed25519_public_key(seed)
+    signature = R.ed25519_sign(seed, bytes.fromhex(body["close_id"]))
+    return dict(body, sig_alg="ed25519",
+                key_id=hashlib.sha256(public).hexdigest()[:16],
+                public_key=base64.b64encode(public).decode(),
+                sig=base64.b64encode(signature).decode())
+
+
+def verify(closing: dict, ledger_path: str | None = None, public_key: bytes | None = None) -> dict:
+    """Check the closing's own digest, its signature, and — with a ledger — every number in it."""
+    problems = []
+    body = {key: value for key, value in closing.items()
+            if key not in ("close_id", "sig", "sig_alg", "public_key", "key_id")}
+    expected = gama_canon.digest(body, SCHEME)
+    if expected != closing.get("close_id"):
+        problems.append("close_id_mismatch")
+    if closing.get("sig_alg") == "ed25519":
+        try:
+            ok = R.ed25519_verify(base64.b64decode(closing.get("public_key") or ""),
+                                  base64.b64decode(closing.get("sig") or ""),
+                                  bytes.fromhex(str(closing.get("close_id"))))
+        except Exception:
+            ok = False
+        if not ok:
+            problems.append("bad_signature")
+        if public_key is not None:
+            try:
+                if base64.b64decode(closing.get("public_key") or "") != public_key:
+                    problems.append("wrong_signer")
+            except Exception:
+                problems.append("wrong_signer")
+    recomputed = None
+    if ledger_path:
+        try:
+            recomputed = build(ledger_path, closing.get("from_index"), closing.get("to_index"))
+        except CloseError as exc:
+            problems.append(exc.code)
+        if recomputed:
+            for field in ("head", "count", "records_digest", "accounts_digest", "total",
+                          "first_prev"):
+                if str(recomputed.get(field)) != str(closing.get(field)):
+                    problems.append("%s_mismatch" % field)
+    return {"ok": not problems, "problems": problems, "from_index": closing.get("from_index"),
+            "to_index": closing.get("to_index"), "count": closing.get("count"),
+            "head": closing.get("head"), "accounts": len(closing.get("accounts") or {}),
+            "total": closing.get("total"), "recomputed": recomputed is not None}
