@@ -141,6 +141,33 @@ def ed25519_verify(public_key: bytes, signature: bytes, message: bytes) -> bool:
         return False
 
 
+def ed25519_public_key(seed: bytes) -> bytes:
+    if len(seed) != 32:
+        raise ValueError("an Ed25519 seed is 32 bytes")
+    h = hashlib.sha512(seed).digest()
+    a = int.from_bytes(h[:32], "little")
+    a &= (1 << 254) - 8
+    a |= 1 << 254
+    return _encode_point(_mul(a, _B))
+
+
+def ed25519_sign(seed: bytes, message: bytes) -> bytes:
+    """RFC 8032 signing, the same arithmetic the verifier uses (no dependencies)."""
+    if len(seed) != 32:
+        raise ValueError("an Ed25519 seed is 32 bytes")
+    h = hashlib.sha512(seed).digest()
+    a = int.from_bytes(h[:32], "little")
+    a &= (1 << 254) - 8
+    a |= 1 << 254
+    prefix = h[32:]
+    public = _encode_point(_mul(a, _B))
+    r = int.from_bytes(hashlib.sha512(prefix + message).digest(), "little") % _L
+    R = _encode_point(_mul(r, _B))
+    k = int.from_bytes(hashlib.sha512(R + public + message).digest(), "little") % _L
+    S = (r + k * a) % _L
+    return R + int.to_bytes(S, 32, "little")
+
+
 def check_witnesses(rec: dict, digest: str) -> list:
     """Return a list of problems with the witnesses attached to `rec` (empty when fine)."""
     problems = []

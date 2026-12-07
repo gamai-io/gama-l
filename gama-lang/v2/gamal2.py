@@ -6642,6 +6642,23 @@ class Interpreter:
                         e.line, e.col) from None
             if e.name in self.tool_names:
                 self._require_cap("tool." + e.name, e.line, e.col)
+                fn, closure = self.funcs[e.name]
+                values = [self.expr(a, env, row) for a in e.args]
+                if os.environ.get("GAMA_L_REQUIRE_GATE") == "1":
+                    import gama_guard
+                    bound = {p.name: v for p, v in zip(fn.params, values)}
+                    try:
+                        verdict = gama_guard.require(e.name, bound,
+                                                     os.environ.get("GAMA_L_GUARD_TEXT", ""))
+                    except (gama_guard.GuardDenied, gama_guard.GuardUnavailable) as exc:
+                        self.trace_event("guard", tool=e.name, verdict="deny")
+                        raise GamaRuntimeError(str(exc), e.line, e.col) from None
+                    self.trace_event("guard", tool=e.name, verdict=verdict.get("decision"),
+                                     tier=verdict.get("tier"))
+                return self.invoke(
+                    FunctionVal(fn.params, fn.ret, fn.effects, fn.body, closure, fn.name,
+                                requires=fn.requires, ensures=fn.ensures),
+                    [Literal(v, e.line, e.col) for v in values], env, row, e.line, e.col)
             if e.name in self.funcs:
                 fn, closure = self.funcs[e.name]
                 return self.invoke(

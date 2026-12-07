@@ -111,5 +111,46 @@ class BundleTests(unittest.TestCase):
             self.assertIn("identical", body["rerun"]["detail"])
 
 
+    def test_seal_and_verify_with_the_public_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, _ = self._bundle(tmp)
+            key = Path(tmp) / "k.bin"
+            key.write_bytes(os.urandom(32))
+            env = dict(os.environ, PYTHONPATH=str(ROOT))
+            sealed = self._cli(["bundle", "seal", str(out), "--key", str(key)], env)
+            self.assertEqual(sealed.returncode, 0, sealed.stdout + sealed.stderr)
+            self.assertIn("key_id", json.loads(sealed.stdout))
+
+            import gama_receipt as R
+            pub = Path(tmp) / "k.pub"
+            pub.write_bytes(R.ed25519_public_key(key.read_bytes()))
+            good = self._cli(["bundle", "verify", str(out), "--pubkey", str(pub)], env)
+            self.assertEqual(good.returncode, 0, good.stdout + good.stderr)
+
+            other = Path(tmp) / "other.pub"
+            other.write_bytes(R.ed25519_public_key(os.urandom(32)))
+            bad = self._cli(["bundle", "verify", str(out), "--pubkey", str(other)], env)
+            self.assertEqual(bad.returncode, 1)
+            self.assertIn("seal_wrong_key", bad.stdout)
+
+    def test_diff_names_the_first_divergence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = Path(tmp) / "a.gm"
+            first.write_text('prove a = { x: 1 }\nverify a\n')
+            second = Path(tmp) / "b.gm"
+            second.write_text('prove a = { x: 2 }\nverify a\n')
+            env = self._env()
+            a = Path(tmp) / "a.json"
+            b = Path(tmp) / "b.json"
+            self.assertEqual(self._cli(["bundle", "build", str(first), "--out", str(a)], env).returncode, 0)
+            self.assertEqual(self._cli(["bundle", "build", str(second), "--out", str(b)], env).returncode, 0)
+            clean = dict(os.environ, PYTHONPATH=str(ROOT))
+            same = self._cli(["bundle", "diff", str(a), str(a)], clean)
+            self.assertEqual(same.returncode, 0)
+            self.assertTrue(json.loads(same.stdout)["same"])
+            differs = self._cli(["bundle", "diff", str(a), str(b)], clean)
+            self.assertEqual(differs.returncode, 1)
+            self.assertIn(json.loads(differs.stdout)["first_divergence"], ("source", "receipts"))
+
 if __name__ == "__main__":
     unittest.main()

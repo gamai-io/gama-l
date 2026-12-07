@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.8.0 — 2026-12-07
+
+- **`gama-l bundle seal FILE --key SEED`** signs the manifest hash with Ed25519 (pure Python, the
+  same arithmetic as the verifier); `verify --pubkey` pins the signer and a different key fails with
+  `seal_wrong_key`. `--witness URL` additionally asks the public witness to countersign the same hash.
+- **`gama-l bundle diff A B`** names the first divergence in the order a reviewer looks: source,
+  receipts, calls, trace, stdout.
+- **`GAMA_L_REQUIRE_GATE=1`** puts every direct tool call through the decision gate, not only the
+  ones the model asks for; argument values are bound by name and passed to the gate. Off by default,
+  so existing programs are unchanged.
+
+
 ## 2.7.0 — 2026-12-07
 
 The thing the others do not have: a run that touched a model, provable offline.

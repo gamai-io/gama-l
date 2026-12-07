@@ -120,5 +120,30 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
 
 
+
+@unittest.skipUnless(_gate_available(), "gama-decision is not installed; the gate fails closed")
+class DirectToolGateTests(unittest.TestCase):
+    PROGRAM = ('tool shell(cmd: Text) -> Text {\n  return "ran"\n}\n'
+               'grant tool.shell\nprint shell("rm -rf /")\n')
+
+    def _run(self, extra):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "p.gm"
+            path.write_text(self.PROGRAM)
+            env = dict(os.environ, PYTHONPATH=str(ROOT), GAMA_L_REQUIRE_CAPS="1")
+            env.update(extra)
+            return subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "run", str(path)],
+                                  env=env, capture_output=True, text=True, timeout=120)
+
+    def test_with_the_flag_a_direct_call_is_gated(self):
+        done = self._run({"GAMA_L_REQUIRE_GATE": "1"})
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("guard: shell denied", done.stderr)
+
+    def test_without_the_flag_a_direct_call_is_only_capability_checked(self):
+        done = self._run({"GAMA_L_REQUIRE_GATE": "0"})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.strip(), "ran")
+
 if __name__ == "__main__":
     unittest.main()

@@ -94,7 +94,85 @@ def build(source_path: Path, out_path: Path | None) -> dict:
     return bundle
 
 
-def verify(path: str, rerun: bool = False) -> dict:
+def _load_key(path: str) -> bytes:
+    raw = Path(path).read_bytes()
+    text = raw.decode("utf-8", "ignore").strip()
+    if len(raw) == 32:
+        return raw
+    try:
+        return bytes.fromhex(text)
+    except ValueError:
+        raise SystemExit("key must be 32 raw bytes or 64 hex characters")
+
+
+def seal(path: str, key_path: str, witness: str | None = None) -> dict:
+    """Sign the manifest hash with Ed25519, optionally have a witness countersign it too."""
+    import base64
+    import gama_receipt as R
+    bundle = json.loads(Path(path).read_text(encoding="utf-8"))
+    manifest = bundle.get("manifest_sha256")
+    if not manifest:
+        return {"ok": False, "error": "bundle has no manifest_sha256"}
+    seed = _load_key(key_path)
+    public = R.ed25519_public_key(seed)
+    signature = R.ed25519_sign(seed, manifest.encode("utf-8"))
+    seal_block = {"alg": "ed25519",
+                  "public_key": base64.b64encode(public).decode(),
+                  "key_id": hashlib.sha256(public).hexdigest()[:16],
+                  "sig": base64.b64encode(signature).decode()}
+    if witness:
+        import urllib.request
+        request = urllib.request.Request(witness, data=json.dumps({"receipt_hash": manifest}).encode(),
+                                         headers={"content-type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=25) as response:
+                answer = json.loads(response.read().decode())
+            entry = answer.get("witness") or {}
+            if entry.get("sig"):
+                seal_block["witness"] = entry
+        except Exception as exc:                      # noqa: BLE001 - reported, not hidden
+            seal_block["witness_error"] = str(exc)[:120]
+    bundle["seal"] = seal_block
+    Path(path).write_text(json.dumps(bundle, indent=1, ensure_ascii=False), encoding="utf-8")
+    return {"ok": True, "key_id": seal_block["key_id"],
+            "witness": bool(seal_block.get("witness")),
+            "witness_error": seal_block.get("witness_error")}
+
+
+def diff(a_path: str, b_path: str) -> dict:
+    """Where two bundles diverge, in the order a reviewer looks: source, calls, receipts, trace, stdout."""
+    import gama_receipt as R
+    a = json.loads(Path(a_path).read_text(encoding="utf-8"))
+    b = json.loads(Path(b_path).read_text(encoding="utf-8"))
+    checks = [
+        ("source", lambda x: (x.get("source") or {}).get("sha256")),
+        ("receipts", lambda x: [r.get("sha256") for r in x.get("receipts") or []]),
+        ("trace", lambda x: [{k: v for k, v in e.items() if k != "ms"}
+                             for e in (x.get("trace") or [])]),
+        ("calls", lambda x: [(c.get("prompt_sha256"), c.get("response_sha256"))
+                             for c in x.get("calls") or []]),
+        ("stdout", lambda x: x.get("stdout")),
+    ]
+    for name, get in checks:
+        left, right = get(a), get(b)
+        if left != right:
+            detail = None
+            if name == "trace":
+                for i, (x, y) in enumerate(zip(left, right)):
+                    if x != y:
+                        detail = {"event": i, "a": x, "b": y}
+                        break
+            if name == "calls":
+                for i, (x, y) in enumerate(zip(left, right)):
+                    if x != y:
+                        detail = {"call": i, "a": x, "b": y}
+                        break
+            return {"same": False, "first_divergence": name, "detail": detail}
+    return {"same": True, "first_divergence": None, "detail": None,
+            "manifest_equal": a.get("manifest_sha256") == b.get("manifest_sha256")}
+
+
+def verify(path: str, rerun: bool = False, pubkey: str | None = None) -> dict:
     try:
         bundle = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
@@ -104,9 +182,12 @@ def verify(path: str, rerun: bool = False) -> dict:
     if bundle.get("schema") != SCHEMA:
         errors.append("schema")
     claimed = bundle.pop("manifest_sha256", None)
+    seal_block = bundle.pop("seal", None)          # the seal is outside what it signs
     if sha(canon(bundle)) != claimed:
         errors.append("manifest")
     bundle["manifest_sha256"] = claimed
+    if seal_block is not None:
+        bundle["seal"] = seal_block
 
     source = bundle.get("source") or {}
     text = source.get("text") or ""
@@ -124,6 +205,30 @@ def verify(path: str, rerun: bool = False) -> dict:
                 errors.append("receipts: %s" % (verdict.get("bad") or "chain"))
             if verdict.get("records") != len(receipts):
                 errors.append("receipt_count")
+
+    seal = bundle.get("seal")
+    if seal:
+        import base64
+        import gama_receipt as R
+        try:
+            public = base64.b64decode(seal.get("public_key") or "")
+            signature = base64.b64decode(seal.get("sig") or "")
+            if not R.ed25519_verify(public, signature, str(claimed).encode("utf-8")):
+                errors.append("seal_signature")
+            if pubkey:
+                expected = Path(pubkey).read_bytes()
+                expected = expected if len(expected) == 32 else bytes.fromhex(
+                    expected.decode("utf-8", "ignore").strip())
+                if expected != public:
+                    errors.append("seal_wrong_key")
+            witness = seal.get("witness") or {}
+            if witness.get("sig"):
+                if not R.ed25519_verify(base64.b64decode(witness.get("public_key") or ""),
+                                        base64.b64decode(witness.get("sig") or ""),
+                                        str(claimed).encode("utf-8")):
+                    errors.append("seal_witness")
+        except Exception:
+            errors.append("seal_unreadable")
 
     calls = bundle.get("calls") or []
     call_hashes = {c.get("prompt_sha256"): c.get("response_sha256") for c in calls}
@@ -191,9 +296,17 @@ def main(argv=None) -> int:
     build_p = sub.add_parser("build")
     build_p.add_argument("path")
     build_p.add_argument("--out", default=None)
+    seal_p = sub.add_parser("seal")
+    seal_p.add_argument("path")
+    seal_p.add_argument("--key", required=True)
+    seal_p.add_argument("--witness", default=None)
+    diff_p = sub.add_parser("diff")
+    diff_p.add_argument("a")
+    diff_p.add_argument("b")
     verify_p = sub.add_parser("verify")
     verify_p.add_argument("path")
     verify_p.add_argument("--rerun", action="store_true")
+    verify_p.add_argument("--pubkey", default=None)
     verify_p.add_argument("--json", action="store_true")
     a = ap.parse_args(argv or [])
 
@@ -206,7 +319,17 @@ def main(argv=None) -> int:
         print(json.dumps(summary, ensure_ascii=False))
         return 0 if summary["ok"] else 1
 
-    result = verify(a.path, rerun=a.rerun)
+    if a.action == "seal":
+        outcome = seal(a.path, a.key, a.witness)
+        print(json.dumps(outcome, ensure_ascii=False))
+        return 0 if outcome.get("ok") else 1
+
+    if a.action == "diff":
+        outcome = diff(a.a, a.b)
+        print(json.dumps(outcome, ensure_ascii=False))
+        return 0 if outcome["same"] else 1
+
+    result = verify(a.path, rerun=a.rerun, pubkey=a.pubkey)
     if a.json or True:
         print(json.dumps(result, ensure_ascii=False))
     return 0 if result["ok"] else 1
