@@ -1,0 +1,458 @@
+<!-- AGENTS.md -->
+# AGENTS.md — writing GAMA-L correctly on the first attempt
+
+Every snippet here was checked with `python3 gamal2.py check FILE --json-errors` (and `run` where
+output is quoted); anything unchecked says **nije provjereno**.
+
+## 1. What it is — and what it is not
+
+1. A typed **interpreter** (Python 3.10+, stdlib only): one `.gm` file reads SQL, may ask a model, runs once, emits a receipt.
+2. The receipt is a hash chain (optional HMAC) verified offline by a **separate process**.
+3. Types are checked statically before any statement runs; `fn` declares its effects.
+4. Line-oriented syntax: no semicolons, `{ }` blocks, `match` arms are `pattern { ... }`.
+5. Optional agent layer: `infer`, `ask_json`, `spawn`/`await`, `budget`, `grant`, `tool`, `agent`.
+   Not a compiler, not a general runtime, not a public-key signature, not proof that values are
+   true; `gama-os/` is a 93-line experiment, not an OS.
+
+## 2. Syntax an agent needs
+
+`let`, `fn`, `record`, `enum`, `match`:
+
+```gama
+let rate = 0.17
+fn total(neto: Decimal) -> Decimal effects {} { return round(neto * (1 + rate), 2) }
+record Posting { neto: Decimal, pdv: Decimal, ukupno: Decimal }
+enum Status { Draft, Posted }
+match Status.Draft {
+  Status.Draft { print "draft" }
+  _ { print "other" }
+}
+```
+Effects — `sql`, `mail`, `ask`, `model`, `hitl`, `proof.read`, `proof.write`, `memory.read`,
+`memory.write`; a `fn` body that calls one must declare it, a top-level call need not:
+
+```gama
+fn read_rows() -> Table effects { sql.read } { return sql("select konto, neto from kupdob") }
+let r = read_rows()
+print r | count
+```
+Model calls, parallelism and spend — these type-check; `ask_json`/`infer` need `GAMA_L_ASK_URL`
+(plain `ask` returns `Unavailable` without it):
+
+```gama
+let answer = ask("what is the price of sku A?")
+record Ticket { id: Text, customer: Text, amount: Decimal, urgent: Bool }
+let t = infer Ticket "Invoice 2026-001, KRIVAJA METALI, 27939.60 BAM"
+budget 3
+let a = spawn ask("second")
+print calls_left()
+print await a
+print t.amount
+```
+Receipt — the point of the language:
+
+```gama
+let total = 117.00
+prove invoice = { invoice: "MOCK-2026-001", count: 1, total: total }
+print invoice
+verify invoice
+```
+Tools and the agent loop (`agent` type-checks; a live run needs an endpoint and the gate):
+
+```gama
+tool lookup_price(sku: Text) -> Decimal { return 199.00 }
+grant model
+grant tool.lookup_price
+print tools()
+print capabilities()
+print agent("What does sku A cost?", 3)
+revoke tool.lookup_price
+```
+
+## 3. Commands
+
+- `gama-l check FILE --json-errors` → `{"ok": true, "file": ...}` or
+  `{"ok": false, "errors": [{code, kind, message, line, col}]}`.
+- `gama-l schema [FILE]` → keywords, builtins + effects, types, and the file's
+  `records`/`enums`/`functions`.
+- `gama-l new --schema spec.json [--out app.gm] [--name X]` → `record` + `infer Record "TODO"`.
+- `gama-l run FILE [--json-errors]` → executes; rc 1 if a `verify` returned `ok: false`.
+- `gama-l replay FILE` → two runs in temp ledgers, compares receipts/output/trace.
+- `gama-l receipt verify LEDGER [--json]` → `ok: N receipts, chain intact, 0 bad`.
+
+Codes: `E_SYNTAX` = parse **and** `GamaEffectError` (undeclared effect); `E_TYPE` = `GamaTypeError`;
+`E_RUNTIME` = `GamaRuntimeError`/`ReturnSignal`; `line`/`col` can be `0`/`null`; checkout: `python3 gamal2.py`.
+
+## 4. Rules that prevent the common failures
+
+- **Declare the effect**: a `fn` calling `sql`/`ask`/`mail`/`sql_write` without it is `E_SYNTAX` /
+  `GamaEffectError: function f uses undeclared effects: sql.read`.
+- **`prove` names are identifiers**, dotted allowed; a quoted name is `expected IDENT`.
+- **One key, one value**: same key + same value reuses the receipt; a different value raises
+  `E_RUNTIME: prove: duplicate key 'x' with different value`.
+- **`sql` is read-only**: `sql()` rejects anything but `SELECT`/`WITH`, even with
+  `GAMA_L_ALLOW_WRITE=1`; writes use `sql_write(...)` + `GAMA_L_ALLOW_WRITE=1` + `GAMA_L_DB`.
+- **`ask_json`/`infer`/`agent` need `GAMA_L_ASK_URL`** (`no endpoint: set GAMA_L_ASK_URL`); a
+  plain `ask` without it returns `Unavailable`.
+- **The agent tool gate needs `gama-decision`**: missing gate = hard error, never a bypass.
+- **`match` bodies use braces**, not `=>` (`expected {, got 'print'`); `infer X` for an undeclared
+  `X` is `E_TYPE: infer: unknown record X`.
+
+## 5. Worked example (10 lines, checked, run, replayed)
+
+```gama
+# invoice.gm: SQL -> pipe -> PDV 17% -> one receipt
+let rows = sql("select konto, naziv, mjesto, neto from customers")
+let sarajevo = rows | filter mjesto == "Sarajevo"
+let neto = sarajevo | sum neto
+let pdv = round(neto * 0.17, 2)
+let ukupno = neto + pdv
+record Posting { neto: Decimal, pdv: Decimal, ukupno: Decimal }
+prove invoice.posted = Posting { neto: neto, pdv: pdv, ukupno: ukupno }
+print ukupno
+verify invoice.posted
+```
+Observed: `check` → `{"ok": true}`; `run` → `292.50` then `{"ok": true, "errors": []}`; `replay`
+→ `same_receipts: true`. ERP variant: `examples/erp/invoice_erp.gm` (`kupdob`, 17% PDV, `32689.33`).
+
+**Do not:** invent `=>` arms, `prove "name"`, effect-free wrappers around `sql`, a second `prove`
+with a changed amount, `sql()` for INSERT/UPDATE/DELETE, or treat `infer` as truth. Never edit a
+ledger to fix a chain — `receipt verify` prints `hash_mismatch` and exits 1.
+
+## Contracts and the lean forms
+
+```
+fn withdraw(balance: Decimal, amount: Decimal) -> Decimal
+  requires amount > 0
+  ensures result >= 0
+{
+  return balance - amount
+}
+```
+
+`requires` runs before the body, `ensures` after, with `result` bound. Both are runtime checks:
+a violation stops the call (`withdraw: requires clause failed`), and the checker does not prove
+them — say "runtime contract" when you describe them.
+
+Shorter forms that parse identically:
+
+```
+x: Int = 1                          # instead of: let x: Int = 1
+fn double(n: Int) -> Int = n * 2    # instead of a block with return
+```
+
+`gama-l new --schema spec.json --full` writes a whole program (record, `infer`, `prove`,
+`verify`) instead of only the record.
+
+
+<!-- SPEC_AGENT.md -->
+# GAMA-A — specification of what the experiment actually implements
+
+Status: shipped in **gama-l 2.1.0** as an optional layer; the core language (types, effects,
+`prove`/`verify`, receipts) is unchanged. The decision gate needs `gama-decision`; without it the
+agent loop refuses rather than bypasses. Everything else has no new dependency. Every claim here has a test in
+`core/tests/`; the file name is given next to the feature.
+
+A program is still one `.gm` file run with `gama-l run file.gm`. The base language — types, records, effects, `match`, `sql`, `prove`/
+`verify`, receipts, `replay` — is the one described in `core/CONFORMANCE.md` and is not repeated.
+
+---
+
+## 1. `ask_json(prompt, schema)` — structured inference
+
+```
+let inv = ask_json("invoice text", {invoice: "text", net: "number"})
+```
+
+**Checker.** The call has type `Json`; the schema argument must be a record literal or a JSON
+string whose values are the type names `text`, `number`, `bool`, `list`, `record`. Unknown type
+names are a runtime error, not silently ignored.
+
+**Runtime.** The prompt is sent with the required field list. The answer must be a JSON object
+with those keys; a `number` field may arrive as a numeric string and is accepted. On a mismatch
+the call is retried **once**, then fails with the field name in the message. Nothing is coerced
+silently: a string that does not parse as a number is an error.
+
+**Trace.** one `infer` event with `schema` and `result_sha256`.
+**Tests.** `tests/test_ask_json.py` (3).
+
+## 2. `infer Record "prompt"` — the declaration is the schema
+
+```
+record Ticket { id: Text, customer: Text, amount: Decimal, urgent: Bool }
+let t = infer Ticket "Invoice 2026-001, KRIVAJA METALI, 27939.60 BAM"
+```
+
+**Checker.** `Ticket` must be a declared record, otherwise this is a type error *before* any model
+call. The expression's type is `Ticket`.
+
+**Runtime.** The schema is derived from the record fields: `Text→text`, `Int/Decimal→number`,
+`Bool→bool`, `List→list`, `Json→record`, any other record name → `record` (shallow). The answer is
+converted to the declared types (`Decimal` from a string, `Int`, `Bool`, `Text`) and returned as a
+record value, so `t.amount * 0.17` is ordinary typed arithmetic.
+
+**Guarantee.** If the call returns, the value has the declared fields and types. It does **not**
+promise the values are true.
+**Tests.** `tests/test_infer_typed.py` (4).
+
+## 3. `spawn` / `await` — bounded parallelism
+
+```
+let a = spawn ask_json("one", {x: "text"})
+let b = spawn ask_json("two", {x: "text"})
+print await a
+print await b
+```
+
+**Runtime.** `spawn e` starts a child interpreter with a snapshot of the visible bindings, a copy
+of memory, the same capability set and the **same budget counter**, and returns a handle.
+`await h` joins it, re-raises its error unchanged, appends its printed output and returns its
+value. The number of live spawns is capped by `GAMA_L_MAX_SPAWN` (default 8).
+
+**Ordering.** Results come back in the order you await, not in completion order. A spawn never
+awaited is joined at the end of the run (`_drain_spawns`) so its events are not lost.
+**Tests.** `tests/test_trace_spawn.py` (6).
+
+## 4. `budget N` and `calls_left()`
+
+```
+budget 2
+print calls_left()        # 2
+```
+
+**Runtime.** A single thread-safe counter shared by the run and every spawned child. Each model
+call (`ask`, `ask_json`, `infer`, and each step of `agent`) takes one unit *before* the request is
+sent; when none is left the call fails with `budget exhausted` and nothing leaves the machine.
+A negative budget is a runtime error. Without the statement, `calls_left()` returns -1 and there is
+no limit.
+**Tests.** `tests/test_budget.py` (7).
+
+## 5. Trace as a value
+
+```
+print trace_len()
+print trace_digest()
+```
+
+**Runtime.** Every observable step appends one event: `spawn`, `await`, `infer`, `grant`, `revoke`,
+`guard`, `agent_tool`, `agent_answer`. With `GAMA_L_TRACE_FILE=path` the events are also written as
+JSONL. `trace_digest()` hashes the events **without** the `ms` field, so two runs can be compared;
+`trace_len()` counts what has been merged **so far** (the file after the run has the complete
+sequence, including unawaited spawns).
+
+**Ordering guarantee.** Events are ordered by the program: a child's events are buffered and merged
+when it is awaited (or at the end of the run), always in call order. `gama-l replay` compares
+receipts **and** traces and prints `same_trace`.
+**Tests.** `tests/test_trace_spawn.py`, `tests/test_batch_tools.py`.
+
+## 6. Routing policy
+
+```
+GAMA_L_ROUTE='{"infer": "big-model", "ask": "small-model", "default": "cheap"}'
+```
+
+**Runtime.** A pure table lookup, no heuristics: `infer`/`ask_json` use the `infer` entry,
+`ask` uses `ask`, `agent` uses `agent` (falling back to `ask`), unknown kinds use `default`, and no
+policy means the caller's `GAMA_L_ASK_MODEL`. `gama-ai route` prints the resolved table.
+**Tests.** `tests/test_routing_caps.py` (8: four routing, four capability).
+
+## 7. Capability tokens
+
+```
+grant model
+grant tool.lookup_price
+print capabilities()        # ["model", "tool.lookup_price"]
+revoke model
+```
+
+**Runtime.** `grant`/`revoke` record the decision in the trace. Enforcement is opt-in: with
+`GAMA_L_REQUIRE_CAPS=1`, a model call requires `model`, a declared tool requires
+`tool.<name>`, and a missing grant fails **before** the work happens. Children inherit a copy of
+the set.
+**Tests.** `tests/test_routing_caps.py` (4 capability cases), `tests/test_tools_decl.py`.
+
+## 8. Tools
+
+```
+tool lookup_price(sku: Text) -> Decimal { ... }
+print tools()   # [{"name": ..., "params": [...], "returns": ..., "capability": "tool.lookup_price"}]
+```
+
+**Checker/Runtime.** A tool is a named function whose schema is machine-readable (`tools()`), so a
+model can be given the list. A call to it is a call to the function plus the capability check in §7.
+**Tests.** `tests/test_tools_decl.py` (5).
+
+## 9. `agent("task", steps)` — the tool loop
+
+```
+grant model
+grant tool.lookup_price
+print agent("price of A?", 3)
+```
+
+**Protocol.** The model is instructed to reply with exactly one JSON object per turn:
+
+```
+{"tool": "lookup_price", "args": {"sku": "A"}}                 one tool
+{"tools": [{"tool": ...}, {"tool": ...}]}                       several, same turn
+{"answer": <string or object>}                                  finish
+```
+
+Anything else — prose, an unknown tool, `args` that are not an object, a missing argument — ends
+the loop with an error (fail-closed), never a half-parsed answer. Each model turn consumes one budget
+unit; the loop stops after `steps` turns with `no answer within N step(s)`.
+
+**Guarantees.** A tool runs only after its capability check and the decision gate (§10). Results
+are returned to the model in call order. Arguments are checked for presence and converted to the
+declared types; they are not validated against a full JSON Schema.
+**Tests.** `tests/test_agent_loop.py` (6), `tests/test_batch_tools.py` (4).
+
+## 10. Guard — the decision gate before a tool
+
+```
+GAMA_L_GUARD=1              # default
+GAMA_L_ASSUME_APPROVED=1    # treat "ask" as allowed (no human in a batch)
+```
+
+**Runtime.** Every tool call goes through `gama_decision.decision_l0.decide_tool` (the same L0 the
+MCP server exposes) with the task text as context. `allow` proceeds; `deny` and `ask` refuse
+(the latter unless explicitly approved); an unavailable gate is an error, never a bypass. For a
+multi-tool turn the gate is checked for **all** calls first, so one denied call stops the turn
+before anything runs. Each verdict is a `guard` event in the trace.
+**Tests.** `tests/test_guard.py` (3).
+
+---
+
+## Environment variables
+
+| variable | default | meaning |
+|---|---|---|
+| `GAMA_L_ASK_URL` | — | OpenAI-compatible endpoint; `https://` unless `GAMA_L_ASK_ALLOW_HTTP=1` |
+| `GAMA_L_ASK_MODEL` | `deepseek-chat` | model when no routing policy matches |
+| `GAMA_L_ASK_KEY` | — | bearer token |
+| `GAMA_L_ROUTE` | — | routing table, inline JSON or a file path |
+| `GAMA_L_REQUIRE_CAPS` | `0` | `1` enforces `grant`/`revoke` |
+| `GAMA_L_GUARD` | `1` | `0` disables the decision gate (tests only) |
+| `GAMA_L_ASSUME_APPROVED` | `0` | `1` turns a gate `ask` into `allow` |
+| `GAMA_L_MAX_SPAWN` | `8` | concurrent spawns |
+| `GAMA_L_TOOL_PARALLEL` | `0` | `1` runs a multi-tool turn in parallel (same trace digest) |
+| `GAMA_L_TRACE_FILE` | — | JSONL trace path |
+
+## What this does not do
+
+- Not a compiler: it is an interpreter over CPython, as in GAMA-L 2.1.x.
+- No deep schema validation for nested records; nested fields are typed as `record` and not
+  inspected.
+- The decision gate is a deterministic rule engine, not a proof; it cannot see intent.
+- `ask` and `infer` are HTTP calls: no streaming, no token accounting, no local model bundling.
+- Parallelism is bounded by threads in one process; there is no scheduler, no priorities, no
+  cancellation of a running call.
+- Nothing here has been reviewed by anyone outside this repository.
+
+
+<!-- REVIEW.md -->
+# Review in five minutes
+
+Eight commands, run on 2026-12-06 from a clean `python3 -m venv` on Ubuntu 24.04, Python 3.12.
+Outputs below are pasted, not summarised. Nothing here needs a database, a network, an API key or
+our servers.
+
+```bash
+python3 -m venv v && . v/bin/activate
+pip install gama-l==2.1.1
+```
+
+### 1. It is installed and reports its own version
+
+```console
+$ gama-l --version
+gama-l 2.1.1
+```
+
+### 2. The health check is real (8/8, including the parts that usually lie)
+
+```console
+$ gama-l doctor
+[ok] lsp - main, completion, hover, definition, references, document_symbols, semantic_tokens, code_actions, formatting, rename
+[ok] sql - denied without flag, insert with GAMA_L_ALLOW_WRITE=1, row verified
+[ok] package - path dependency installed, import/run -> 42
+doctor: OK (8/8)
+```
+
+### 3. One command runs a proof and verifies it in a **different process**
+
+```console
+$ gama-l play
+1. run    /tmp/gama-l-play-o6n_ohtn/proof.gm
+     {"ok": true, "expected": "da92e4825c8ad7f96e56f90fe29ea5ffeec6393ff6797d6d23d580749e602dbc", "errors": []}
+2. verify proofs.jsonl  (different process, offline)
+     {"ok": true, "records": 1, "bad": [], "warnings": []}
+
+play: ok — a receipt was written and a second process verified it.
+```
+
+### 4. The same file run twice gives the same receipt, or the command says it does not
+
+```console
+$ gama-l replay invoice_erp.gm
+{"ok": true, "runs": 2, "receipts": 1, "same_receipts": true, "same_output": true,
+ "same_trace": true, "trace_events": 0,
+ "trace_digest": "4f53a2a0…"}
+```
+
+### 5. The vertical: 17% PDV on the `kupdob` fixture, one posting
+
+```console
+$ GAMA_L_DB=./kupdob_demo.sqlite GAMA_L_PROOF_LEDGER=./p.jsonl gama-l run invoice_erp.gm
+[{"naziv": "KRIVAJA METALI d.o.o."}]
+27939.6
+4749.73
+32689.33
+{"ok": true, "expected": "f6a26fe1cf944367d5e50bb3887cb48bcf781ec4d59531e509863da8014a759e", "errors": []}
+```
+
+### 6. An auditor's command: recompute every hash, follow the chain
+
+```console
+$ gama-l receipt verify p.jsonl
+ok: 1 receipts, chain intact, 0 bad
+```
+
+### 7. Change one number and it fails, with a non-zero exit
+
+```console
+$ sed -i 's/32689.33/32689.34/' p.jsonl && gama-l receipt verify p.jsonl
+bad #1 invoice.posted: hash_mismatch, id_mismatch
+rc=1
+```
+
+### 8. The suite, from the wheel (the full 3,561-test suite ships with the source checkout)
+
+```console
+$ gama-l test
+the full test suite ships with the source checkout (python -m unittest discover -s tests).
+running the shipped examples instead:
+
+  ok   proof.gm
+  …
+11/11 examples ran
+```
+
+---
+
+## What this does not claim
+
+- **Not a compiler.** It is a tree-walking interpreter over a Python host. The bytecode IR exists
+  but is opt-in and slower on some shapes (`records` 0.41× in `scripts/bench.py`).
+- **Receipts are not public-key signatures by default.** They are a SHA-256 hash chain with an
+  optional HMAC; HMAC proves origin only among key holders. A witness countersignature (Ed25519,
+  optional ML-DSA-65) can be attached and is verified by `gama-l receipt verify`.
+- **Not a proof of correctness.** A receipt says "this value was recorded and the chain is intact".
+  It does not say the value is right, or that the code that produced it was honest. The
+  observer problem is unsolved and stated as such.
+- **Not an operating system.** `gama-os/` is a 93-line provisioner for an already-installed Linux;
+  the repository says "experiment" in its README and the roadmap says "not a bootable image".
+- **Not production ERP.** It reads SQL (SELECT/WITH only unless `GAMA_L_ALLOW_WRITE=1`), references
+  the ERP, and does not replace it. The example is a fixture, not a live connection.
+- **No external users yet.** Zero issues, zero pull requests, zero stars at the time of writing.
+  The download counts are not evidence of adoption.

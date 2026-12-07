@@ -3,8 +3,11 @@
 > **Live evidence dashboard:** https://demo.gamai.io/
 
 
-**GAMA-L** is a small typed language for auditable business actions: one `.gm` file reads SQL, asks
-for a human decision, executes once, and emits a receipt anyone can check offline.
+**GAMA-L** is a small typed language that agents write and run: one `.gm` file, declared effects,
+capability tokens, an optional model call, and a receipt of what actually happened. People write it
+too — the same file runs in CI and in a terminal — but the agent is the first author here: it gets
+`gama-l schema`, `gama-l new --schema` and `gama-l check --json-errors`, and the language keeps the
+evidence for what its program did.
 It is an interpreter (Python 3.10+, Apache-2.0), not a compiler; a **core subset** of `SPEC_2.0.md`,
 with the gaps listed in [`CONFORMANCE.md`](CONFORMANCE.md). Receipts are a hash chain plus an
 optional HMAC — not public-key signatures, not a proof of correctness. `gama-os/` is an experiment

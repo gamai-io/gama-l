@@ -1,0 +1,15 @@
+# GAMA-L
+
+> A small typed language that agents write and run: declared effects, capability tokens,
+> an optional model call, and a receipt of what actually happened.
+
+Install: `pip install gama-l`
+Check a file: `gama-l check file.gm --json-errors`
+Language surface: `gama-l schema`
+Skeleton from JSON schema: `gama-l new --schema spec.json --full`
+
+- [GAMA-L](README.md)
+- [Agent authoring guide](AGENTS.md)
+- [Agent layer specification](SPEC_AGENT.md)
+- [Reviewer commands](REVIEW.md)
+- [Language reference](gama-lang/v2/README.md)
