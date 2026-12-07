@@ -240,7 +240,8 @@ def _verify_envelopes(records: list) -> dict:
             "kind": "gamai.receipt/1"}
 
 
-def verify_file(path: str, require_signature: bool = False) -> dict:
+def verify_file(path: str, require_signature: bool = False,
+                require_signers: int = 0) -> dict:
     records = load_records(path)
     if records and any(isinstance(r, dict) and r.get("schema") == "gamai.receipt/1" for r in records):
         return _verify_envelopes(records)
@@ -280,6 +281,26 @@ def verify_file(path: str, require_signature: bool = False) -> dict:
                     errs.append("wrong_signer")
         elif rec.get("sig") and not os.environ.get("GAMA_L_PROOF_KEY"):
             warnings.append("signature_not_checked(no_key)")
+        cosigs = rec.get("cosigs") or []
+        seen_keys = set()
+        if rec.get("sig_alg") == "ed25519" and rec.get("public_key"):
+            seen_keys.add(hashlib.sha256(base64.b64decode(rec["public_key"])).hexdigest()[:16])
+        for index, extra in enumerate(cosigs, 1):
+            if not isinstance(extra, dict):
+                errs.append("cosig_%d:not_an_object" % index)
+                continue
+            try:
+                ok_extra = ed25519_verify(base64.b64decode(extra.get("public_key") or ""),
+                                          base64.b64decode(extra.get("sig") or ""),
+                                          digest.encode())
+            except Exception:
+                ok_extra = False
+            if not ok_extra:
+                errs.append("cosig_%d:bad_signature" % index)
+            else:
+                seen_keys.add(str(extra.get("key_id") or ""))
+        if require_signers and len(seen_keys) < int(require_signers):
+            errs.append("need_%d_signers" % int(require_signers))
         errs.extend(check_witnesses(rec, digest))
         if errs:
             bad.append({"index": index, "name": rec.get("name"), "errors": errs})
@@ -382,3 +403,30 @@ def audit_file(path: str, anchor_path: str | None = None) -> dict:
                                        "now": len(records)})
             result["problem_count"] += 1
     return result
+
+
+# --------------------------------------------------------------------------- second signature
+def cosign_file(path: str, seed: bytes, role: str = "approver") -> dict:
+    """Add a second signature over each record's hash, without touching the hash itself.
+
+    Two keys on one record is the accounting "four eyes" rule: the executor signs when it writes,
+    the approver signs afterwards, and a verifier can require both.
+    """
+    import base64
+    records = load_records(path)
+    public = ed25519_public_key(seed)
+    key_id = hashlib.sha256(public).hexdigest()[:16]
+    added = 0
+    for rec in records:
+        digest = str(rec.get("sha256") or record_hash(rec))
+        cosigs = rec.setdefault("cosigs", [])
+        if any(c.get("key_id") == key_id for c in cosigs if isinstance(c, dict)):
+            continue
+        cosigs.append({"sig_alg": "ed25519", "role": role, "key_id": key_id,
+                       "public_key": base64.b64encode(public).decode(),
+                       "sig": base64.b64encode(ed25519_sign(seed, digest.encode())).decode()})
+        added += 1
+    if added:
+        _write_records(path, records)
+    return {"ok": added > 0 or not records, "signed": added, "key_id": key_id,
+            "records": len(records)}

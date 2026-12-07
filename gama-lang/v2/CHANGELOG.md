@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.4.0 — 2026-12-07
+
+- **Dual control on a receipt**: `gama-l receipt cosign LEDGER --key approver.key --role approver`
+  adds a second Ed25519 signature over the same hash without touching it, and
+  `receipt verify --require-signers N` fails unless N distinct valid signatures are present. A
+  tampered second signature reports `cosig_N:bad_signature`; signing twice with the same key adds
+  nothing.
+
+
 ## 3.3.0 — 2026-12-07
 
 - **A named canonical form** (`gama_canon`): `canon(x)` and `doc_digest(x, scheme?)` implement

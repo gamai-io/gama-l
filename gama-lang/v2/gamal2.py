@@ -7277,10 +7277,16 @@ def receipt_main(argv=None) -> int:
     v.add_argument("path")
     v.add_argument("--json", action="store_true")
     v.add_argument("--require-signature", action="store_true")
+    v.add_argument("--require-signers", type=int, default=0,
+                   help="fail unless a record carries at least N distinct valid signatures")
     c = sub.add_parser("countersign", help="ask a witness to sign each digest and store the answer")
     c.add_argument("path")
     c.add_argument("--witness", default=None, help="witness URL (default %s)" % R.DEFAULT_WITNESS)
     c.add_argument("--identity", default=None)
+    co = sub.add_parser("cosign", help="add a second signature over the same receipt hashes")
+    co.add_argument("path")
+    co.add_argument("--key", required=True, help="32-byte seed file")
+    co.add_argument("--role", default="approver")
     an = sub.add_parser("anchor", help="write {head, count, at} for a ledger so truncation is visible")
     an.add_argument("path")
     an.add_argument("--out", default=None)
@@ -7314,6 +7320,16 @@ def receipt_main(argv=None) -> int:
         print(text)
         return 0
 
+    if a.action == "cosign":
+        if not os.path.exists(a.path):
+            print("receipt cosign: no such file: %s" % a.path, file=sys.stderr)
+            return 2
+        raw = pathlib.Path(a.key).read_bytes()
+        seed = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
+        result = R.cosign_file(a.path, seed, a.role)
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["ok"] else 1
+
     if a.action == "audit":
         if not os.path.exists(a.path):
             print("receipt audit: no such file: %s" % a.path, file=sys.stderr)
@@ -7344,7 +7360,8 @@ def receipt_main(argv=None) -> int:
         if not os.path.exists(a.path):
             print("receipt: no such file: %s" % a.path, file=sys.stderr)
             return 2
-        result = R.verify_file(a.path, require_signature=a.require_signature)
+        result = R.verify_file(a.path, require_signature=a.require_signature,
+                               require_signers=a.require_signers)
         if a.json:
             print(json.dumps(result, ensure_ascii=False))
         else:
