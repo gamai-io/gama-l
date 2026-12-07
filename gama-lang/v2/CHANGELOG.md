@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.5.0 — 2026-12-07
+
+- **`gama-l receipt qr LEDGER --key SEED`** emits a base64 TLV blob (head, count, key id, Ed25519
+  signature over `head|count`, timestamp) that fits in a QR code; **`receipt scan PAYLOAD
+  --pubkey FILE`** verifies it offline, with no JSON parser on the scanner side. The shape follows
+  what fiscal systems (ZATCA, ETA, KRA) put in a QR code; the difference is that ours is signed over
+  the ledger head, so it cannot be minted from the ledger alone.
+
+
 ## 3.4.0 — 2026-12-07
 
 - **Dual control on a receipt**: `gama-l receipt cosign LEDGER --key approver.key --role approver`

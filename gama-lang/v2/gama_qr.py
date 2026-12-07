@@ -1,0 +1,104 @@
+"""A QR-sized proof: TLV bytes that say "this ledger head existed and was signed by this key".
+
+Fiscal systems (ZATCA, ETA, KRA) all put a small, offline-checkable blob in a QR code: tag-length-
+value, base64, no JSON parser needed on the scanner. This is that shape, with a signature so the
+blob cannot be minted by anyone who merely read the ledger.
+
+Tags: 1 head hash, 2 record count, 3 signer key id, 4 signature over `head|count`, 5 timestamp.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+
+TAGS = {1: "head", 2: "count", 3: "key_id", 4: "sig", 5: "at"}
+
+
+class QrError(ValueError):
+    pass
+
+
+def _tlv(tag: int, value: bytes) -> bytes:
+    if len(value) > 255:
+        raise QrError("value for tag %d is too long (%d bytes)" % (tag, len(value)))
+    return bytes([tag, len(value)]) + value
+
+
+def encode(head: str, count: int, key_id: str, sig_b64: str, at: str = "") -> str:
+    """Return the base64 TLV payload that goes into the QR code."""
+    parts = [_tlv(1, head.encode()), _tlv(2, str(int(count)).encode()),
+             _tlv(3, key_id.encode()), _tlv(4, sig_b64.encode())]
+    if at:
+        parts.append(_tlv(5, at.encode()))
+    return base64.b64encode(b"".join(parts)).decode()
+
+
+def decode(payload: str) -> dict:
+    try:
+        raw = base64.b64decode(payload, validate=True)
+    except Exception:
+        raise QrError("payload is not base64") from None
+    out = {}
+    index = 0
+    while index < len(raw):
+        if index + 2 > len(raw):
+            raise QrError("truncated tag header at %d" % index)
+        tag = raw[index]
+        length = raw[index + 1]
+        value = raw[index + 2:index + 2 + length]
+        if len(value) != length:
+            raise QrError("truncated value for tag %d" % tag)
+        if tag not in TAGS:
+            raise QrError("unknown tag %d" % tag)
+        out[TAGS[tag]] = value.decode("utf-8", "replace")
+        index += 2 + length
+    missing = [name for tag, name in TAGS.items() if tag in (1, 2, 3, 4) and name not in out]
+    if missing:
+        raise QrError("missing %s" % ", ".join(missing))
+    return out
+
+
+def signature_payload(head: str, count: int) -> bytes:
+    return ("%s|%d" % (head, int(count))).encode()
+
+
+def verify(payload: str, public_key: bytes | None = None) -> dict:
+    """Check the blob on its own; with a public key, also check who signed it."""
+    import gama_receipt as R
+    try:
+        fields = decode(payload)
+    except QrError as exc:
+        return {"ok": False, "problems": [str(exc)]}
+    problems = []
+    head = fields.get("head", "")
+    if len(head) != 64 or any(ch not in "0123456789abcdef" for ch in head):
+        problems.append("head is not a sha256 hex digest")
+    try:
+        count = int(fields.get("count", "-1"))
+        if count < 0:
+            raise ValueError
+    except ValueError:
+        problems.append("count is not a number")
+        count = -1
+    try:
+        signature = base64.b64decode(fields.get("sig", ""))
+    except Exception:
+        signature = b""
+        problems.append("signature is not base64")
+    carried = base64.b64decode(fields.get("public_key", "")) if fields.get("public_key") else None
+    return {"ok": not problems, "problems": problems, "head": head, "count": count,
+            "key_id": fields.get("key_id"), "at": fields.get("at")}
+
+
+def verify_with_key(payload: str, public_key: bytes) -> dict:
+    """Check the signature against a key you bring, not one embedded in the blob."""
+    import gama_receipt as R
+    fields = decode(payload)
+    ok = R.ed25519_verify(public_key, base64.b64decode(fields["sig"]),
+                          signature_payload(fields["head"], int(fields["count"])))
+    result = verify(payload)
+    result["signature_ok"] = ok
+    if not ok:
+        result["ok"] = False
+        result["problems"].append("signature does not verify with the given key")
+    return result

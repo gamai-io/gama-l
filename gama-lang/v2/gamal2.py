@@ -7287,6 +7287,13 @@ def receipt_main(argv=None) -> int:
     co.add_argument("path")
     co.add_argument("--key", required=True, help="32-byte seed file")
     co.add_argument("--role", default="approver")
+    qr = sub.add_parser("qr", help="emit a signed TLV blob for a QR code (head + count)")
+    qr.add_argument("path")
+    qr.add_argument("--key", required=True, help="32-byte seed file")
+    qr.add_argument("--out", default=None)
+    sc = sub.add_parser("scan", help="verify a QR payload, optionally against a pinned key")
+    sc.add_argument("payload")
+    sc.add_argument("--pubkey", default=None)
     an = sub.add_parser("anchor", help="write {head, count, at} for a ledger so truncation is visible")
     an.add_argument("path")
     an.add_argument("--out", default=None)
@@ -7319,6 +7326,39 @@ def receipt_main(argv=None) -> int:
                 fh.write(text + "\n")
         print(text)
         return 0
+
+    if a.action == "qr":
+        import base64 as _b64
+        import gama_qr
+        if not os.path.exists(a.path):
+            print("receipt qr: no such file: %s" % a.path, file=sys.stderr)
+            return 2
+        raw = pathlib.Path(a.key).read_bytes()
+        seed = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
+        public = R.ed25519_public_key(seed)
+        records = R.load_records(a.path)
+        head = records[-1].get("sha256") if records else "GENESIS"
+        head = head if head != "GENESIS" else "0" * 64
+        signature = _b64.b64encode(R.ed25519_sign(seed, gama_qr.signature_payload(head, len(records)))).decode()
+        payload = gama_qr.encode(head, len(records), __import__("hashlib").sha256(public).hexdigest()[:16],
+                                 signature,
+                                 __import__("datetime").datetime.now(
+                                     __import__("datetime").timezone.utc).isoformat(timespec="seconds"))
+        if a.out:
+            with open(a.out, "w", encoding="utf-8") as fh:
+                fh.write(payload + "\n")
+        print(payload)
+        return 0
+
+    if a.action == "scan":
+        import gama_qr
+        key = None
+        if a.pubkey:
+            raw = pathlib.Path(a.pubkey).read_bytes()
+            key = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
+        result = gama_qr.verify_with_key(a.payload, key) if key else gama_qr.verify(a.payload)
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["ok"] else 1
 
     if a.action == "cosign":
         if not os.path.exists(a.path):

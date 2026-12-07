@@ -1,0 +1,81 @@
+"""The QR payload: TLV bytes with a signature a scanner can check offline."""
+import base64
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import gama_qr
+import gama_receipt as R
+
+
+class QrTests(unittest.TestCase):
+    def setUp(self):
+        self.seed = os.urandom(32)
+        self.public = R.ed25519_public_key(self.seed)
+        self.head = "a" * 64
+
+    def _payload(self, head=None, count=3):
+        head = head or self.head
+        sig = base64.b64encode(R.ed25519_sign(self.seed, gama_qr.signature_payload(head, count))).decode()
+        return gama_qr.encode(head, count, "0123456789abcdef", sig, "2026-12-07T20:00:00+00:00")
+
+    def test_round_trip(self):
+        fields = gama_qr.decode(self._payload())
+        self.assertEqual(fields["head"], self.head)
+        self.assertEqual(fields["count"], "3")
+        self.assertEqual(fields["key_id"], "0123456789abcdef")
+
+    def test_the_right_key_verifies(self):
+        result = gama_qr.verify_with_key(self._payload(), self.public)
+        self.assertTrue(result["ok"], result)
+        self.assertTrue(result["signature_ok"])
+
+    def test_a_changed_head_breaks_the_signature(self):
+        raw = base64.b64decode(self._payload())
+        tampered = base64.b64encode(raw.replace(b"a" * 64, b"b" * 64)).decode()
+        result = gama_qr.verify_with_key(tampered, self.public)
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["signature_ok"])
+
+    def test_a_wrong_key_is_refused(self):
+        result = gama_qr.verify_with_key(self._payload(), R.ed25519_public_key(os.urandom(32)))
+        self.assertFalse(result["ok"])
+        self.assertIn("does not verify", result["problems"][0])
+
+    def test_a_truncated_payload_is_refused(self):
+        payload = self._payload()
+        raw = base64.b64decode(payload)
+        broken = base64.b64encode(raw[:-5]).decode()
+        result = gama_qr.verify(broken)
+        self.assertFalse(result["ok"])
+
+    def test_the_cli_emits_and_scans(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            env = dict(os.environ, PYTHONPATH=str(ROOT))
+            subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "receipt", "keygen",
+                            str(d / "k.key")], env=env, check=True, capture_output=True)
+            (d / "p.gm").write_text("prove a = { x: 1 }\n")
+            ledger = d / "l.jsonl"
+            subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "run", "p.gm"], cwd=str(d),
+                           env=dict(env, GAMA_L_PROOF_LEDGER=str(ledger)), check=True,
+                           capture_output=True)
+            made = subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "receipt", "qr",
+                                   str(ledger), "--key", str(d / "k.key")], env=env,
+                                  capture_output=True, text=True, check=True)
+            payload = made.stdout.strip()
+            good = subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "receipt", "scan",
+                                   payload, "--pubkey", str(d / "k.key.pub")], env=env,
+                                  capture_output=True, text=True)
+            self.assertEqual(good.returncode, 0, good.stdout)
+            self.assertIn('"ok": true', good.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
