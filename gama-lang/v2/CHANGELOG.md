@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.2.0 — 2026-12-07
+
+Making the language writable by an agent, not only by a person:
+
+- `gama-l check FILE --json-errors` returns one JSON object with stable codes (`E_SYNTAX`,
+  `E_TYPE`, `E_RUNTIME`) and the position, so an agent can fix what it broke without parsing prose.
+- `gama-l schema [FILE]` prints the surface (keywords, builtins with effects, effect names, the
+  agent forms) and, for a file, its records, enums and functions as JSON.
+- `gama-l new --schema spec.json --out app.gm` turns a JSON schema into a record plus an `infer`
+  skeleton; the generated file passes `check`.
+- `AGENTS.md` (authoring guide, every snippet checked against the tree) and
+  `skills/gama-l/SKILL.md` (same for a skill-aware client).
+- `gama_mcp.py`: a stdio MCP server exposing `gama_check`, `gama_schema`, `gama_run`,
+  `gama_version`, so an agent can call the compiler instead of shelling out.
+- `gama_guard` no longer hardcodes a source path: it uses an installed `gama-decision`, or
+  `GAMA_DECISION_PATH`, and refuses when neither is present.
+- `--help` now lists the subcommands that were only reachable by name.
+
+
 ## 2.1.1 — 2026-12-07
 
 - Documentation only. `REVIEW.md` still told a reviewer to install 2.0.23 and showed 2.0-era output,

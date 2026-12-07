@@ -6994,6 +6994,125 @@ def ask_main(argv=None) -> int:
     return 0 if result.get("ok") else 1
 
 
+def _version():
+    try:
+        from importlib.metadata import version as _pkg_version
+        return _pkg_version("gama-l")
+    except Exception:
+        return "unknown"
+
+
+JSON_TYPES = {"string": "Text", "number": "Decimal", "integer": "Int",
+              "boolean": "Bool", "array": "List", "object": "Json"}
+
+
+def _schema_type(spec):
+    """Map a JSON-schema type (or our short form) to a GAMA-L type name."""
+    if isinstance(spec, str):
+        return spec
+    if not isinstance(spec, dict):
+        return "Json"
+    kind = str(spec.get("type") or "").lower()
+    if kind in JSON_TYPES:
+        return JSON_TYPES[kind]
+    if "properties" in spec:
+        return "Json"
+    if spec.get("format") in ("date-time", "date"):
+        return "Text"
+    return "Json"
+
+
+def new_main(argv=None) -> int:
+    """`gama-l new --schema spec.json --out app.gm`: a schema becomes a typed skeleton."""
+    import argparse as _ap
+    import pathlib as _pl
+    ap = _ap.ArgumentParser(prog="gama-l new",
+                            description="Generate a .gm skeleton from a JSON schema.")
+    ap.add_argument("--schema", required=True)
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--name", default=None)
+    a = ap.parse_args(argv or [])
+    try:
+        with open(a.schema, encoding="utf-8") as fh:
+            spec = json.load(fh)
+    except (OSError, ValueError) as exc:
+        print("new: cannot read %s: %s" % (a.schema, exc), file=sys.stderr)
+        return 2
+    if not isinstance(spec, dict):
+        print("new: schema must be an object", file=sys.stderr)
+        return 2
+    props = spec.get("properties") if isinstance(spec.get("properties"), dict) else spec
+    name = a.name or spec.get("title") or "Document"
+    name = "".join(part.capitalize() for part in re.split(r"[^A-Za-z0-9]+", str(name)) if part) or "Document"
+    fields = []
+    for field, field_spec in props.items():
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", str(field)):
+            print("new: skipping %r (not an identifier)" % field, file=sys.stderr)
+            continue
+        fields.append("  %s: %s" % (field, _schema_type(field_spec)))
+    if not fields:
+        print("new: the schema has no usable fields", file=sys.stderr)
+        return 2
+    source = ("record %s {\n%s\n}\n\n"
+              "# The record above is the schema. Fill the prompt; the value comes back typed.\n"
+              "let doc = infer %s \"TODO: describe the source document\"\n"
+              "print doc\n" % (name, ",\n".join(fields), name))
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as fh:
+            fh.write(source)
+        print(a.out)
+    else:
+        sys.stdout.write(source)
+    return 0
+
+
+def schema_main(argv=None) -> int:
+    """`gama-l schema [FILE]`: the language surface, as JSON, for a program that writes .gm files."""
+    import argparse as _ap
+    ap = _ap.ArgumentParser(prog="gama-l schema",
+                            description="Print the language surface (and one file's symbols) as JSON.")
+    ap.add_argument("file", nargs="?")
+    a = ap.parse_args(argv or [])
+    builtins = {name: {"effects": sorted(effects), "returns": ret}
+                for name, (effects, ret) in BUILTINS.items()}
+    out = {"language": "gama-l", "version": _version(),
+           "keywords": sorted(KEYWORDS), "builtins": builtins,
+           "effects": sorted({e for effects, _t in BUILTINS.values() for e in effects} |
+                             {"proof.read", "proof.write", "sql.read", "sql.write",
+                              "model", "hitl", "mail", "memory.read", "memory.write"}),
+           "syntax": {
+               "program": "statements; `prove name = value` writes a receipt",
+               "types": ["Int", "Decimal", "Text", "Bool", "Null", "Any", "List", "Table",
+                          "Json", "Result", "Function"],
+               "agent": ["infer Record \"prompt\"", "ask(\"prompt\")", "spawn expr / await handle",
+                          "budget N", "grant name / revoke name", "tool name(p: T) -> T { }",
+                          "agent(\"task\", steps)", "trace_digest()", "tools()", "capabilities()"]}}
+    if a.file:
+        try:
+            with open(a.file, encoding="utf-8") as fh:
+                src = fh.read()
+            tree = parse(src)
+        except (OSError, GamaError) as exc:
+            print("schema: %s: %s" % (a.file, exc), file=sys.stderr)
+            return 1
+        records, enums, functions = [], [], []
+        for stmt in tree:
+            if isinstance(stmt, RecordDecl):
+                records.append({"name": stmt.name,
+                                "fields": [{"name": f[0], "type": str(f[1])} for f in stmt.fields]})
+            elif isinstance(stmt, EnumDecl):
+                enums.append({"name": stmt.name, "variants": [v[0] for v in stmt.variants]})
+            elif isinstance(stmt, Fn):
+                functions.append({"name": stmt.name,
+                                  "params": [{"name": p.name, "type": p.type_name} for p in stmt.params],
+                                  "returns": stmt.ret or "Any",
+                                  "effects": sorted(stmt.effects or []),
+                                  "tool": bool(getattr(stmt, "is_tool", False))})
+        out["file"] = {"path": a.file, "records": records, "enums": enums, "functions": functions}
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+    return 0
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in ("--version", "-V", "version"):
@@ -7011,6 +7130,10 @@ def main(argv=None):
         return play(argv[1:])
     if argv and argv[0] == "replay":
         return replay(argv[1:])
+    if argv and argv[0] == "schema":
+        return schema_main(argv[1:])
+    if argv and argv[0] == "new":
+        return new_main(argv[1:])
     if argv and argv[0] == "route":
         try:
             import gama_route
@@ -7053,7 +7176,11 @@ def main(argv=None):
         return pkg_main(argv[1:])
     if argv and argv[0] == "ir":
         return ir_main(argv[1:])
-    ap = argparse.ArgumentParser(prog="gamal2")
+    ap = argparse.ArgumentParser(
+        prog="gamal2",
+        epilog=("also: gama-l schema [FILE] (surface as JSON), gama-l new --schema spec.json "
+                "(typed skeleton), gama-l receipt verify|countersign|wrap, gama-l route, "
+                "gama-l play, gama-l replay, gama-l ask"))
     ap.add_argument("cmd", choices=["run", "check", "fmt", "test", "lsp", "doctor", "examples", "play", "replay", "ask"], nargs="?", default="run")
     ap.add_argument("file", nargs="?")
     ap.add_argument("--interactive", action="store_true")
@@ -7063,6 +7190,8 @@ def main(argv=None):
                     help="fmt: rewrite the file in place with the formatted source")
     ap.add_argument("--width", type=int, default=88,
                     help="fmt: soft column limit for wrapping long expressions (default 88)")
+    ap.add_argument("--json-errors", action="store_true",
+                    help="print diagnostics as one JSON object on stdout (for programs that write .gm)")
     a = ap.parse_intermixed_args(argv)
     if a.cmd != "fmt" and (a.check or a.write):
         print("error: --check/--write are only valid with the 'fmt' command", file=sys.stderr)
@@ -7097,7 +7226,9 @@ def main(argv=None):
         print("usage: gamal2.py run FILE.gm"); return 2
     try:
         if a.cmd == "check":
-            check_file(a.file); print("OK"); return 0
+            check_file(a.file)
+            print(json.dumps({"ok": True, "file": a.file}) if a.json_errors else "OK")
+            return 0
         if a.cmd == "fmt":
             if a.check and a.write:
                 print("error: --check and --write cannot be used together", file=sys.stderr)
@@ -7123,6 +7254,16 @@ def main(argv=None):
             return 1
         return 0
     except (GamaError, OSError, ReturnSignal, TypeError, IndexError, ZeroDivisionError, ValueError) as e:
+        if getattr(a, "json_errors", False):
+            kind = type(e).__name__
+            code = ("E_TYPE" if kind == "GamaTypeError"
+                    else "E_RUNTIME" if kind in ("GamaRuntimeError", "ReturnSignal")
+                    else "E_SYNTAX")
+            print(json.dumps({"ok": False, "errors": [{
+                "code": code, "kind": kind, "message": str(e),
+                "line": getattr(e, "line", None), "col": getattr(e, "col", None)}]},
+                ensure_ascii=False))
+            return 1
         print(f"{type(e).__name__}: {e}", file=sys.stderr); return 1
 
 if __name__ == "__main__":

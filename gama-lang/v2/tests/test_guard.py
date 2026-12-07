@@ -43,6 +43,16 @@ class _Stub(BaseHTTPRequestHandler):
         pass
 
 
+def _gate_available():
+    try:
+        import gama_guard
+        gama_guard.check("read_file", {"path": "/tmp/x"}, "probe")
+        return True
+    except Exception:
+        return False
+
+
+@unittest.skipUnless(_gate_available(), "gama-decision is not installed; the gate fails closed")
 class GuardTests(unittest.TestCase):
     def setUp(self):
         _Stub.replies = []
@@ -86,6 +96,20 @@ class GuardTests(unittest.TestCase):
             self.assertIn("guard: shell denied", done.stderr)
             events = [json.loads(l) for l in trace.read_text().splitlines() if l.strip()]
             self.assertEqual([e for e in events if e["kind"] == "guard"][0]["verdict"], "deny")
+            self.assertFalse([e for e in events if e["kind"] == "agent_tool"])
+
+
+    def test_one_denied_call_stops_the_whole_turn(self):
+        _Stub.replies = [json.dumps({"tools": [{"tool": "lookup_price", "args": {"sku": "A"}},
+                                               {"tool": "shell", "args": {"cmd": "rm -rf /"}}]})]
+        with tempfile.TemporaryDirectory() as tmp:
+            trace = Path(tmp) / "t.jsonl"
+            body = (PRICE + SHELL + 'grant model\ngrant tool.lookup_price\ngrant tool.shell\n'
+                                   'print agent("clean", 2)\n')
+            done = self._run(body, trace)
+            self.assertEqual(done.returncode, 1)
+            self.assertIn("guard: shell denied", done.stderr)
+            events = [json.loads(l) for l in trace.read_text().splitlines() if l.strip()]
             self.assertFalse([e for e in events if e["kind"] == "agent_tool"])
 
     def test_the_guard_can_be_turned_off_for_a_test(self):

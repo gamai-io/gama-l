@@ -46,7 +46,7 @@ class AgentLoopTests(unittest.TestCase):
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.env = dict(os.environ, GAMA_L_ASK_URL="http://127.0.0.1:%d" % self.server.server_address[1],
                         GAMA_L_ASK_ALLOW_HTTP="1", GAMA_L_ASK_MODEL="stub", PYTHONPATH=str(ROOT),
-                        GAMA_L_REQUIRE_CAPS="1")
+                        GAMA_L_REQUIRE_CAPS="1", GAMA_L_GUARD="0")
 
     def tearDown(self):
         self.server.shutdown()

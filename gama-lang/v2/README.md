@@ -8,6 +8,11 @@ decision, executes once, and emits a receipt that anyone can check offline.
 - a **core subset** of `SPEC_2.0.md`; what is missing is listed in `CONFORMANCE.md`
 - receipts are a hash chain plus an optional HMAC. They are **not** public-key signatures and not
   a proof of correctness
+- **programs are written by agents as well as people.** An agent gets `gama-l schema` (the surface
+  as JSON), `gama-l new --schema spec.json` (a typed skeleton from a JSON schema) and
+  `gama-l check FILE --json-errors` (one JSON object with stable codes `E_SYNTAX` / `E_TYPE` /
+  `E_RUNTIME`, line and column). `AGENTS.md` is the authoring guide; `skills/gama-l/SKILL.md` is the
+  same for a skill-aware client
 - `gama-os/` in this repository is an experiment (a 93-line provisioner), not an operating system
 - an optional agent layer (2.1): `ask_json` / `infer` with declared shapes, `spawn` / `await` under a
   shared `budget`, `grant` / `revoke` capability tokens, `tool` declarations, and an `agent` loop

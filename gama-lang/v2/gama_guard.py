@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 import sys
 
-REPO = "/root/repos/gama-decision-os"
+REPO = os.environ.get("GAMA_DECISION_PATH") or ""
 
 
 class GuardUnavailable(RuntimeError):
@@ -28,7 +28,7 @@ def _decide_tool():
         from gama_decision.decision_l0 import decide_tool
         return decide_tool
     except ImportError:
-        if os.path.isdir(REPO) and REPO not in sys.path:
+        if REPO and os.path.isdir(REPO) and REPO not in sys.path:
             sys.path.insert(0, REPO)
             try:
                 from gama_decision.decision_l0 import decide_tool
@@ -36,7 +36,8 @@ def _decide_tool():
             except ImportError:
                 pass
     raise GuardUnavailable(
-        "decision gate not available: install gama-decision-os or keep %s" % REPO)
+        "decision gate not available: pip install gama-decision-os "
+        "(or set GAMA_DECISION_PATH to a source checkout)")
 
 
 def check(tool: str, args: dict, user_text: str = "") -> dict:
