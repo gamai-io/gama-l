@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.1 — 2026-12-07
+
+- Receipts are signed only when a key is configured explicitly (`GAMA_L_PROOF_KEY_FILE`, or
+  `GAMA_L_PROOF_SIGN=1` which generates one). A stray `.gama/receipt.key` in a checkout no longer
+  changes how a ledger is written or verified, which had made two parity tests dependent on the
+  working directory.
+
+
 ## 3.0.0 — 2026-12-07
 
 Public-key receipts, and gate decisions you can audit.
