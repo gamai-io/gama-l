@@ -48,6 +48,21 @@ class QrTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("does not verify", result["problems"][0])
 
+    def test_without_a_key_the_signature_is_reported_as_unchecked(self):
+        result = gama_qr.verify(self._payload())
+        self.assertTrue(result["ok"])
+        self.assertFalse(result["signature_checked"])
+        self.assertNotIn("signature_ok", result)
+
+    def test_a_forged_blob_passes_the_shape_check_but_fails_with_the_key(self):
+        forged = base64.b64encode(
+            R.ed25519_sign(os.urandom(32), gama_qr.signature_payload(self.head, 3))).decode()
+        payload = gama_qr.encode(self.head, 3, "0123456789abcdef", forged)
+        self.assertTrue(gama_qr.verify(payload)["ok"])          # shape only
+        checked = gama_qr.verify(payload, self.public)
+        self.assertFalse(checked["ok"])
+        self.assertTrue(checked["signature_checked"])
+
     def test_a_truncated_payload_is_refused(self):
         payload = self._payload()
         raw = base64.b64decode(payload)

@@ -66,6 +66,16 @@ class FiscalTests(unittest.TestCase):
             F.chain([{"number": "1/2026", "issued_at": "2026-12-01", "currency": "BAM"}])
         self.assertIn("total", str(caught.exception))
 
+    def test_placing_a_document_after_the_wrong_parent_is_refused(self):
+        doc = dict(self.sealed[2])          # points at sealed[1]
+        with self.assertRaises(F.FiscalError) as caught:
+            F.doc_id(doc, self.sealed[0]["doc_id"])
+        self.assertIn("pih", str(caught.exception))
+
+    def test_doc_id_and_digest_agree_for_the_same_position(self):
+        doc = {key: value for key, value in self.sealed[1].items() if key != "doc_id"}
+        self.assertEqual(F.doc_id(doc, self.sealed[0]["doc_id"]), self.sealed[1]["doc_id"])
+
     def test_a_bad_pih_is_refused(self):
         with self.assertRaises(F.FiscalError):
             F.digest(dict(self.sealed[0], pih="not-a-hash"))

@@ -63,12 +63,16 @@ def signature_payload(head: str, count: int) -> bytes:
 
 
 def verify(payload: str, public_key: bytes | None = None) -> dict:
-    """Check the blob on its own; with a public key, also check who signed it."""
-    import gama_receipt as R
+    """Check that the blob is well formed; verify the signature only if a key is given.
+
+    Without a key this answers one question — "is this a complete, plausible blob?" — and says so
+    with `signature_checked: False`. It is not a check of who issued it; that needs the issuer's
+    public key, either passed here or through `verify_with_key`.
+    """
     try:
         fields = decode(payload)
     except QrError as exc:
-        return {"ok": False, "problems": [str(exc)]}
+        return {"ok": False, "problems": [str(exc)], "signature_checked": False}
     problems = []
     head = fields.get("head", "")
     if len(head) != 64 or any(ch not in "0123456789abcdef" for ch in head):
@@ -81,24 +85,24 @@ def verify(payload: str, public_key: bytes | None = None) -> dict:
         problems.append("count is not a number")
         count = -1
     try:
-        signature = base64.b64decode(fields.get("sig", ""))
+        base64.b64decode(fields.get("sig", ""), validate=True)
     except Exception:
-        signature = b""
         problems.append("signature is not base64")
-    carried = base64.b64decode(fields.get("public_key", "")) if fields.get("public_key") else None
-    return {"ok": not problems, "problems": problems, "head": head, "count": count,
-            "key_id": fields.get("key_id"), "at": fields.get("at")}
+    result = {"ok": not problems, "problems": problems, "head": head, "count": count,
+              "key_id": fields.get("key_id"), "at": fields.get("at"),
+              "signature_checked": False}
+    if public_key is not None and not problems:
+        import gama_receipt as R
+        ok = R.ed25519_verify(public_key, base64.b64decode(fields["sig"]),
+                              signature_payload(fields["head"], int(fields["count"])))
+        result["signature_ok"] = ok
+        result["signature_checked"] = True
+        if not ok:
+            result["ok"] = False
+            result["problems"].append("signature does not verify with the given key")
+    return result
 
 
 def verify_with_key(payload: str, public_key: bytes) -> dict:
     """Check the signature against a key you bring, not one embedded in the blob."""
-    import gama_receipt as R
-    fields = decode(payload)
-    ok = R.ed25519_verify(public_key, base64.b64decode(fields["sig"]),
-                          signature_payload(fields["head"], int(fields["count"])))
-    result = verify(payload)
-    result["signature_ok"] = ok
-    if not ok:
-        result["ok"] = False
-        result["problems"].append("signature does not verify with the given key")
-    return result
+    return verify(payload, public_key)

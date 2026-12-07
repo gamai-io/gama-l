@@ -61,10 +61,18 @@ def digest(doc: dict, profile: str = PROFILE) -> str:
 
 
 def doc_id(doc: dict, prev: str = GENESIS, profile: str = PROFILE) -> str:
-    """The id of `doc` given the previous document's id: a hash that includes its position."""
+    """The id of `doc` at position `prev`.
+
+    There is exactly one rule: the id is `digest()` of the document with `pih` set to `prev`. A
+    document that already names a different `pih` is refused rather than silently re-positioned —
+    two ways to compute the same id is how a chain ends up with two truths.
+    """
     if prev != GENESIS and (len(prev) != 64 or any(ch not in "0123456789abcdef" for ch in prev)):
         raise FiscalError("prev must be %s or a 64-character hex digest" % GENESIS)
-    body = {key: value for key, value in doc.items() if key not in ("doc_id", "pih")}
+    declared = doc.get("pih")
+    if declared is not None and str(declared) != prev:
+        raise FiscalError("document names pih %s but is being placed after %s" % (declared, prev))
+    body = {key: value for key, value in doc.items() if key != "doc_id"}
     body["pih"] = prev
     return digest(body, profile)
 

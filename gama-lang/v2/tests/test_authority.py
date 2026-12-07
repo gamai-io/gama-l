@@ -40,6 +40,39 @@ class AuthorityTests(unittest.TestCase):
         result = A.verify(self.parent, R.ed25519_public_key(os.urandom(32)), now="2026-12-07")
         self.assertIn("wrong_signer", result["problems"])
 
+    def test_a_key_id_that_does_not_match_the_public_key_is_refused(self):
+        forged = copy.deepcopy(self.parent)
+        forged["key_id"] = "deadbeefdeadbeef"
+        result = A.verify(forged, now="2026-12-07")
+        self.assertFalse(result["ok"])
+        self.assertIn("key_id_mismatch", result["problems"])
+
+    def test_a_chain_must_narrow_at_every_hop(self):
+        middle = A.create(self.seed, "cfo",
+                          {"max_amount": "300", "currency": "BAM", "tools": ["pay"],
+                           "expires_at": "2029-06-30"})
+        leaf = A.create(self.seed, "clerk",
+                        {"max_amount": "100", "currency": "BAM", "tools": ["pay"],
+                         "expires_at": "2029-01-31"})
+        good = A.verify_chain([self.parent, middle, leaf], now="2026-12-07")
+        self.assertTrue(good["ok"], good)
+        wide = A.create(self.seed, "clerk",
+                        {"max_amount": "900", "currency": "BAM", "tools": ["pay"],
+                         "expires_at": "2029-01-31"})
+        bad = A.verify_chain([self.parent, middle, wide], now="2026-12-07")
+        self.assertFalse(bad["ok"])
+        self.assertIn("hop_2:amount_widened", bad["problems"])
+
+    def test_a_chain_with_a_forged_hop_fails_on_that_hop(self):
+        middle = A.create(self.seed, "cfo",
+                          {"max_amount": "300", "currency": "BAM", "tools": ["pay"],
+                           "expires_at": "2029-06-30"})
+        tampered = copy.deepcopy(middle)
+        tampered["scope"]["max_amount"] = "900"
+        result = A.verify_chain([self.parent, tampered], now="2026-12-07")
+        self.assertFalse(result["ok"])
+        self.assertIn("hop_1:bad_signature", result["problems"])
+
     def test_an_expired_delegation_is_reported(self):
         result = A.verify(self.parent, now="2031-01-01")
         self.assertFalse(result["ok"])

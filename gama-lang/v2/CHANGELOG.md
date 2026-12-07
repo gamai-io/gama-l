@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.9.0 — 2026-12-07
+
+Three defects found by an external review of 3.8.0, and one addition:
+
+- **`receipt scan` no longer implies a signature check it did not do.** `gama_qr.verify()` returned
+  `ok: true` for any well-formed blob while its docstring said it checked the signer. It now returns
+  `signature_checked: false` and the CLI prints a note unless `--pubkey` is given; with a key the
+  signature and the key id are checked, and a blob signed by someone else fails (`wrong_signer` case).
+- **`gama_fiscal.doc_id` refuses to re-position a document.** It used to ignore a document's own
+  `pih` and inject the given parent; a document that already names a different parent is now
+  refused, so one document cannot have two positions and two ids.
+- **`gama_authority.verify` binds `key_id` to `public_key`** (`key_id_mismatch`), so a record cannot
+  claim an identity it did not sign with.
+- **`receipt check-delegation --chain root,middle,...`** verifies every hop's signature and that each
+  hop narrows its predecessor (`hop_2:amount_widened`), because checking only the leaf lets a
+  widening hide in a hop nobody reads.
+
+
 ## 3.8.0 — 2026-12-07
 
 - **Fiscal document chain** (`gama_fiscal`, profile `gama-l.invoice/1`): `receipt doc-chain FILE

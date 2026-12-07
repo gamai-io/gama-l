@@ -101,6 +101,10 @@ def verify(record: dict, public_key: bytes | None = None, now: str | None = None
                 problems.append("wrong_signer")
         except Exception:
             problems.append("wrong_signer")
+    derived = hashlib.sha256(base64.b64decode(record.get("public_key") or b"")).hexdigest()[:16] \
+        if record.get("public_key") else ""
+    if record.get("key_id") and record.get("key_id") != derived:
+        problems.append("key_id_mismatch")
     today = (now or datetime.date.today().isoformat())[:10]
     if scope["expires_at"] < today:
         problems.append("expired")
@@ -129,3 +133,24 @@ def narrows(child: dict, parent: dict) -> dict:
         problems.append("expiry_extended")
     return {"ok": not problems, "problems": problems,
             "child": c, "parent": p}
+
+
+def verify_chain(records: list, public_key: bytes | None = None, now: str | None = None) -> dict:
+    """Verify a delegation from a root down to `records[-1]`: every hop signed, every hop narrower.
+
+    Checking only the last record would let a clerk present a narrow delegation while the widening
+    happened in a hop nobody looked at.
+    """
+    problems = []
+    if not records:
+        return {"ok": False, "problems": ["empty_chain"]}
+    for index, record in enumerate(records):
+        verdict = verify(record, public_key, now)
+        if not verdict["ok"]:
+            problems.extend("hop_%d:%s" % (index, item) for item in verdict["problems"])
+        if index:
+            link = narrows(record, records[index - 1])
+            problems.extend("hop_%d:%s" % (index, item) for item in link["problems"])
+    return {"ok": not problems, "hop_count": len(records),
+            "root": records[0].get("subject"), "leaf": records[-1].get("subject"),
+            "problems": problems[:20]}

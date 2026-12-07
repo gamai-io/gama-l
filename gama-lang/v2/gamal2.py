@@ -7298,6 +7298,8 @@ def receipt_main(argv=None) -> int:
     cd_ = sub.add_parser("check-delegation", help="verify a delegation, optionally against a parent")
     cd_.add_argument("path")
     cd_.add_argument("--parent", default=None)
+    cd_.add_argument("--chain", default=None,
+                     help="comma-separated ancestor files, root first; every hop must narrow")
     cd_.add_argument("--pubkey", default=None)
     dc = sub.add_parser("doc-digest", help="digest one fiscal document under a named profile")
     dc.add_argument("path")
@@ -7384,6 +7386,20 @@ def receipt_main(argv=None) -> int:
             if not result["narrows"]["ok"]:
                 result["ok"] = False
                 result["problems"] = result["problems"] + result["narrows"]["problems"]
+        if a.chain:
+            hops = [item for item in a.chain.split(",") if item.strip()]
+            chain_records = []
+            for hop in hops:
+                try:
+                    chain_records.append(json.loads(pathlib.Path(hop).read_text(encoding="utf-8")))
+                except (OSError, ValueError) as exc:
+                    print("check-delegation: chain %s: %s" % (hop, exc), file=sys.stderr)
+                    return 2
+            verdict = gama_authority.verify_chain(chain_records + [record], key)
+            result["chain"] = verdict
+            result["ok"] = result["ok"] and verdict["ok"]
+            if not verdict["ok"]:
+                result["problems"] = result["problems"] + verdict["problems"]
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
 
@@ -7447,7 +7463,10 @@ def receipt_main(argv=None) -> int:
         if a.pubkey:
             raw = pathlib.Path(a.pubkey).read_bytes()
             key = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
-        result = gama_qr.verify_with_key(a.payload, key) if key else gama_qr.verify(a.payload)
+        result = gama_qr.verify(a.payload, key)
+        if key is None:
+            print("note: signature not verified (pass --pubkey FILE); the blob is only checked for shape",
+                  file=sys.stderr)
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
 

@@ -23,7 +23,8 @@ decision, executes once, and emits a receipt that anyone can check offline.
   --anchor` reports `head_changed` / `truncated` when a ledger is shortened, `receipt cosign --role
   approver` adds a second signature over the same hash (`verify --require-signers N` demands N
   distinct keys), and `receipt qr` emits a 272-character TLV blob (head, count, key id, signature)
-  that a scanner checks offline. `canon` / `doc_digest` give the named canonical form `gama-l.jcs1`
+  that a scanner checks offline. Without `--pubkey` the scan checks only the shape and says so
+  (`signature_checked: false`); with it, the signature and the signer are checked. `canon` / `doc_digest` give the named canonical form `gama-l.jcs1`
 - **a fiscal document chain** (`gama-l.invoice/1`): `receipt doc-chain FILE --seal OUT` assigns each
   document a `pih` (previous id, 64 zeros for the first) and a `doc_id` = digest of the canonical
   document including `pih`; `receipt doc-chain` then reports `doc_id_mismatch`, `broken_chain`,
@@ -31,7 +32,8 @@ decision, executes once, and emits a receipt that anyone can check offline.
   compliance with any of them
 - **signed authority with a scope**: `receipt delegate --max-amount 500 --tools pay --expires
   2027-01-31` signs a delegation; `receipt check-delegation --parent` refuses a child that widens
-  the amount, adds a tool, or extends the expiry (`amount_widened`, `tools_widened`, `expiry_extended`)
+  the amount, adds a tool, or extends the expiry (`amount_widened`, `tools_widened`, `expiry_extended`),
+  and `--chain root,middle` verifies every hop so a widening cannot hide above the leaf
 - **contracts can be decided statically, sometimes**: `gama-l check FILE --contracts --assume
   n=1..10` proves a clause (`n >= 0` under `n in [1,10]`), refutes one no input can satisfy
   (`requires 2 > 3`), and otherwise says `unknown` — the three answers are printed, and `unknown` is
