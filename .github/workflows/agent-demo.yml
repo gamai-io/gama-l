@@ -1,0 +1,29 @@
+name: agent demo
+on:
+  push:
+    paths: ["examples/agent/**", "gama-lang/v2/gamal2.py", "gama-lang/v2/gama_agentic.py", ".github/workflows/agent-demo.yml"]
+  workflow_dispatch:
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install from the tree
+        working-directory: gama-lang/v2
+        run: python -m pip install -q -e .
+      - name: The offline 60-second demo
+        run: |
+          out=$(bash examples/agent/demo.sh)
+          printf '%s\n' "$out"
+          case "$out" in
+            *"chain intact, 0 bad"*) echo "demo ok" ;;
+            *) echo "demo did not verify the receipt"; exit 1 ;;
+          esac
+          case "$out" in
+            *"== 3. skipped"*) echo "live path skipped without an endpoint, as designed" ;;
+            *) echo "the live path should not run without GAMA_L_ASK_URL"; exit 1 ;;
+          esac
