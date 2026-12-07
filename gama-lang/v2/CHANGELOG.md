@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.4.0 — 2026-12-07
+
+- **`E_CONTRACT`**: `check` now validates every `requires`/`ensures` clause without a solver — the
+  clause must be `Bool`, every name must be a parameter, and `result` is only legal in `ensures`.
+  It is a well-formedness check, not a proof, and the diagnostic carries line and column.
+- **`x = 1`**: an assignment to an unbound name declares it in the current scope; a bound name is
+  still an assignment. On a three-line program this is 13 tokens instead of 19 (lexer count in
+  `tests/test_contracts_lean.py`).
+- The formatter no longer drops `requires`/`ensures` (it used to rewrite a contract-bearing function
+  without its contracts); a test now keeps `fmt` idempotent on them.
+
+
 ## 2.3.0 — 2026-12-07
 
 - **Contracts on functions**: `requires` and `ensures` clauses, evaluated at call time with the

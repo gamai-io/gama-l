@@ -9,9 +9,10 @@ decision, executes once, and emits a receipt that anyone can check offline.
 - receipts are a hash chain plus an optional HMAC. They are **not** public-key signatures and not
   a proof of correctness
 - **contracts on functions**: `requires` and `ensures` clauses are checked at call time; a violated
-  clause stops the call with the function's name. They are runtime contracts, not proofs
-- **token-lean forms**: `x: Int = 1` (no `let`) and `fn double(n: Int) -> Int = n * 2` (no braces,
-  no `return`); on a small program that is 19 tokens instead of 22
+  clause stops the call with the function's name. `check` also rejects a malformed clause
+  (`E_CONTRACT`: not boolean, or `result` used in `requires`). They are runtime contracts, not proofs
+- **token-lean forms**: `x = 1` or `x: Int = 1` (no `let`) and `fn double(n: Int) -> Int = n * 2`
+  (no braces, no `return`); on a three-line program that is 13 tokens instead of 19
 - **agents are the first author.** An agent gets `gama-l schema` (the surface
   as JSON), `gama-l new --schema spec.json` (a typed skeleton from a JSON schema) and
   `gama-l check FILE --json-errors` (one JSON object with stable codes `E_SYNTAX` / `E_TYPE` /

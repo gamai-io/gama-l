@@ -1064,6 +1064,8 @@ class _Compiler:
             self.compile_expr(stmt.expr)
             if "." in stmt.name:
                 self.emit("ASSIGN_DOTTED", (stmt.name, stmt.line, stmt.col))
+            elif getattr(stmt, "decl_fallback", False):
+                self.emit("ASSIGN_DECL", stmt.name)
             else:
                 self.emit("ASSIGN", stmt.name)
             return
@@ -2297,6 +2299,15 @@ class _VM:
                 frames[-1].define(arg, stack.pop())
             elif op == "ASSIGN":
                 frames[-1].assign(arg, stack.pop())
+            elif op == "ASSIGN_DECL":
+                # ``x = 1`` declared without ``let``: bind in the current
+                # frame when the name is new, otherwise behave like ASSIGN.
+                value = stack.pop()
+                frame = frames[-1]
+                if self._env_has(frame, arg):
+                    frame.assign(arg, value)
+                else:
+                    frame.define(arg, value)
             elif op == "ASSIGN_DOTTED":
                 # ``name := value`` where ``name`` contains dots: an exact
                 # binding wins (plain assignment), otherwise mutate the record

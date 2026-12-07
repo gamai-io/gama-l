@@ -1375,7 +1375,7 @@ class _AstFormatter:
                 expr_suffix=_export_alias_text(s))
             return
         if isinstance(s, G.Assign):
-            self._emit_expr_stmt(ind, s.name + " := ", s, indent, semi)
+            self._emit_expr_stmt(ind, s.name + (" = " if getattr(s, "decl_fallback", False) else " := "), s, indent, semi)
             return
         if isinstance(s, G.Return):
             self._emit_expr_stmt(ind, "return ", s, indent, semi)
@@ -2473,7 +2473,16 @@ class _AstFormatter:
         pairs = self._pairs(s.line, nxt)
         body = self._pick_body_pair(pairs, s.body)
         header = self._fn_header_text(
-            s, indent, self._fn_keyword(s)) + " {"
+            s, indent, self._fn_keyword(s))
+        contracts = []
+        for keyword, clauses in (("requires", getattr(s, "requires", []) or []),
+                                 ("ensures", getattr(s, "ensures", []) or [])):
+            for clause in clauses:
+                contracts.append("  %s %s" % (keyword, self._expr(clause)))
+        if contracts:
+            header = header + "\n" + "\n".join(contracts) + "\n" + ind + "{"
+        else:
+            header += " {"
         header_end = body[0].line + 1 if body else s.line + 1
         if body and s.body and body[0].line == body[1].line:
             # A function body written entirely on one source line stays on one
@@ -2784,7 +2793,7 @@ class _AstFormatter:
             return (prefix + "let " + s.name + tn + " = " + self._expr(s.expr)
                     + _export_alias_text(s))
         if isinstance(s, G.Assign):
-            return s.name + " := " + self._expr(s.expr)
+            return s.name + (" = " if getattr(s, "decl_fallback", False) else " := ") + self._expr(s.expr)
         if isinstance(s, G.Return):
             return "return " + self._expr(s.expr)
         if isinstance(s, G.Print):

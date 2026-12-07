@@ -46,6 +46,7 @@ class GamaError(Exception):
         return f"{self.msg} (line {self.line}, col {self.col})"
 
 class GamaTypeError(GamaError): pass
+class GamaContractError(GamaTypeError): pass
 class GamaEffectError(GamaError): pass
 class GamaRuntimeError(GamaError): pass
 
@@ -333,7 +334,7 @@ class Index: base: Any; index: Any; line: int; col: int
 @dataclass
 class Let: name: str; type_name: str | None; expr: Any; line: int; col: int; exported: bool = False; export_name: str | None = None
 @dataclass
-class Assign: name: str; expr: Any; line: int; col: int
+class Assign: name: str; expr: Any; line: int; col: int; decl_fallback: bool = False
 @dataclass
 class Param: name: str; type_name: str; default: Any = None
 @dataclass
@@ -715,6 +716,12 @@ class Parser:
             return ExprStmt(Call("remember", [Literal(key, x.line, x.col), self.expr()], x.line, x.col), x.line, x.col)
         if x.kind == "IDENT" and self.peek(1).kind == "OP" and self.peek(1).val == ":=":
             name = self.take().val; self.take(); return Assign(name, self.expr(), x.line, x.col)
+        if x.kind == "IDENT" and self.peek(1).kind == "OP" and self.peek(1).val == "=":
+            # Token-lean declaration: ``x = 1`` declares when ``x`` is not
+            # already bound, otherwise it is a plain assignment (decided at
+            # check/run time, so the same source line means both).
+            name = self.take().val; self.take()
+            return Assign(name, self.expr(), x.line, x.col, decl_fallback=True)
         return ExprStmt(self.expr(), x.line, x.col)
     def type_alias_decl(self):
         """Parse a top-level ``type Name<T, ...> = <type-ref>`` declaration.
@@ -3626,6 +3633,39 @@ class Checker:
                 self.check_method(rec, node)
         return getattr(node, "_inferred_ret", None) or "Any"
 
+    def _check_contracts(self, node):
+        """Static, solver-free check of ``requires``/``ensures`` clauses.
+
+        At ``check`` time every clause must (a) type-check to ``Bool`` and
+        (b) name only parameters of the function (plus ``result`` inside
+        ``ensures``).  Unknown free names surface as ``E_CONTRACT``.  This is
+        a name/type check, not a proof: it never tries to decide whether the
+        predicate is true.  Clauses are checked in a throwaway scope so
+        ``result`` never leaks into the body.
+        """
+        ret = self.ret_type
+        for kind in ("requires", "ensures"):
+            for expr in getattr(node, kind, None) or []:
+                saved_effects = self.effects
+                self.effects = set()
+                self.push()
+                try:
+                    if kind == "ensures" and ret is not None:
+                        self.set("result", ret)
+                    t = self.expr(expr)
+                except GamaContractError:
+                    raise
+                except GamaTypeError as e:
+                    raise GamaContractError(
+                        f"{kind}: {e.msg}", e.line, e.col) from None
+                finally:
+                    self.effects = saved_effects
+                    self.pop()
+                if t != "Bool":
+                    raise GamaContractError(
+                        f"{kind}: contract must be Bool, got {t}",
+                        expr.line, expr.col)
+
     def fn(self, f: Fn):
         type_params = list(getattr(f, "type_params", None) or [])
         bounds = dict(getattr(f, "type_param_bounds", None) or {})
@@ -3677,6 +3717,7 @@ class Checker:
             old_ret = self.ret_type
             self.ret_type = (self.erase_type(f.ret) if f.ret is not None
                              else inferred)
+            self._check_contracts(f)
             # A nested function's real body check must not feed the enclosing
             # inference sink (its returns belong to its own scope).
             old_sink = self._infer_sink
@@ -3721,6 +3762,7 @@ class Checker:
             old_ret = self.ret_type
             self.ret_type = (self.erase_type(m.ret) if m.ret is not None
                              else inferred)
+            self._check_contracts(m)
             old_sink = self._infer_sink
             self._infer_sink = None
             try:
@@ -5460,6 +5502,10 @@ class Interpreter:
             value = self.expr(s.expr, env)
             if "." in s.name and not self.env_has(env, s.name):
                 self.assign_field(s.name, value, env, s.line, s.col)
+            elif (getattr(s, "decl_fallback", False)
+                  and not self.env_has(env, s.name)):
+                # ``x = 1`` with no binding yet declares in the current scope.
+                env.set(s.name, value)
             else:
                 env.assign(s.name, value)
         elif isinstance(s, Use): pass
@@ -7308,7 +7354,8 @@ def main(argv=None):
     except (GamaError, OSError, ReturnSignal, TypeError, IndexError, ZeroDivisionError, ValueError) as e:
         if getattr(a, "json_errors", False):
             kind = type(e).__name__
-            code = ("E_TYPE" if kind == "GamaTypeError"
+            code = ("E_CONTRACT" if kind == "GamaContractError"
+                    else "E_TYPE" if kind == "GamaTypeError"
                     else "E_RUNTIME" if kind in ("GamaRuntimeError", "ReturnSignal")
                     else "E_SYNTAX")
             print(json.dumps({"ok": False, "errors": [{

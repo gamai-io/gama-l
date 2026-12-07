@@ -129,13 +129,15 @@ fn withdraw(balance: Decimal, amount: Decimal) -> Decimal
 }
 ```
 
-`requires` runs before the body, `ensures` after, with `result` bound. Both are runtime checks:
+`check` rejects a malformed clause with `E_CONTRACT` (not boolean, unknown name, or `result` inside
+`requires`). `requires` runs before the body, `ensures` after, with `result` bound. Both are runtime checks:
 a violation stops the call (`withdraw: requires clause failed`), and the checker does not prove
 them — say "runtime contract" when you describe them.
 
 Shorter forms that parse identically:
 
 ```
+x = 1                               # declares when x is not bound yet
 x: Int = 1                          # instead of: let x: Int = 1
 fn double(n: Int) -> Int = n * 2    # instead of a block with return
 ```
