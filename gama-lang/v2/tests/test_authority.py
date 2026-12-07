@@ -40,6 +40,21 @@ class AuthorityTests(unittest.TestCase):
         result = A.verify(self.parent, R.ed25519_public_key(os.urandom(32)), now="2026-12-07")
         self.assertIn("wrong_signer", result["problems"])
 
+    def test_a_non_ascii_subject_round_trips(self):
+        record = A.create(self.seed, "Željko Ćorić",
+                          {"max_amount": "10", "currency": "EUR", "tools": ["pay"],
+                           "expires_at": "2030-01-31"}, at="2026-12-01T00:00:00+00:00")
+        result = A.verify(record, self.public, now="2026-12-07")
+        self.assertTrue(result["ok"], result)
+
+    def test_the_delegation_uses_the_named_canonical_scheme(self):
+        import gama_canon
+        record = A.create(self.seed, "x", SCOPE, at="2026-12-01T00:00:00+00:00")
+        body = {name: record[name] for name in A.CLAIM_FIELDS}
+        expected = (A.SCHEME + "\n" + gama_canon.canonical(body)).encode()
+        self.assertTrue(R.ed25519_verify(self.public, __import__("base64").b64decode(record["sig"]),
+                                        expected))
+
     def test_a_key_id_that_does_not_match_the_public_key_is_refused(self):
         forged = copy.deepcopy(self.parent)
         forged["key_id"] = "deadbeefdeadbeef"

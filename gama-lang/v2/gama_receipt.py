@@ -27,7 +27,12 @@ DEFAULT_WITNESS = os.environ.get("GAMA_L_WITNESS", "https://gamai.io/witness")
 # --------------------------------------------------------------------------- hashing
 
 def _canon(value) -> str:
-    """Deterministic JSON for hashing: sorted keys, no spaces, Decimal as string."""
+    """Pinned historical canonical form for the receipt envelope — do not change it.
+
+    Every receipt written since 2.x hashes through this function, so any edit changes the digest of
+    ledgers that already exist. New formats (`gama_fiscal`, `gama_authority`) use `gama_canon`
+    instead; this one stays as it is, with `Decimal` rendered as a string.
+    """
     if isinstance(value, dict):
         return "{" + ",".join(json.dumps(k, ensure_ascii=False) + ":" + _canon(value[k])
                               for k in sorted(value)) + "}"
@@ -418,7 +423,9 @@ def cosign_file(path: str, seed: bytes, role: str = "approver") -> dict:
     key_id = hashlib.sha256(public).hexdigest()[:16]
     added = 0
     for rec in records:
-        digest = str(rec.get("sha256") or record_hash(rec))
+        # Sign the hash this record *should* have, not the one it carries: a tampered `sha256`
+        # must not be able to get itself countersigned.
+        digest = record_hash(rec)
         cosigs = rec.setdefault("cosigs", [])
         if any(c.get("key_id") == key_id for c in cosigs if isinstance(c, dict)):
             continue

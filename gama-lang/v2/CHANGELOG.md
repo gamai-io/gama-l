@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.9.1 — 2026-12-07
+
+Both remaining findings from the external review of 3.8.0:
+
+- **`receipt cosign` signs the hash the record should have, not the one it carries.** A record whose
+  stored `sha256` had been edited could previously get that edited value countersigned; now the
+  signature is over `record_hash(rec)`, so the tampering is reported as `hash_mismatch` even with two
+  signatures present.
+- **`gama_authority` uses the named canonical scheme** (`gama-l.jcs1` via `gama_canon`) instead of its
+  own `json.dumps` sort, so a delegation and a fiscal document sort keys by the same rule. The
+  receipt envelope keeps its pinned canonicaliser — changing it would change the hash of every
+  ledger already written — and now says so in the docstring.
+
+
 ## 3.9.0 — 2026-12-07
 
 Three defects found by an external review of 3.8.0, and one addition:

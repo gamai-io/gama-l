@@ -55,6 +55,18 @@ class DualControlTests(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("cosig_1:bad_signature", done.stdout)
 
+    def test_a_tampered_hash_cannot_get_itself_countersigned(self):
+        record = json.loads(self.ledger.read_text().splitlines()[0])
+        original = record["sha256"]
+        record["sha256"] = "f" * 64
+        self.ledger.write_text(json.dumps(record) + "\n")
+        signed = self._cli(["receipt", "cosign", "l.jsonl", "--key", "appr.key"])
+        self.assertEqual(signed.returncode, 0, signed.stderr)
+        done = self._cli(["receipt", "verify", "l.jsonl", "--require-signers", "2"])
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("hash_mismatch", done.stdout)
+        self.assertNotEqual(original, record["sha256"])
+
     def test_cosigning_twice_with_the_same_key_adds_nothing(self):
         first = self._cli(["receipt", "cosign", "l.jsonl", "--key", "appr.key"])
         second = self._cli(["receipt", "cosign", "l.jsonl", "--key", "appr.key"])

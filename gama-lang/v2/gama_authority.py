@@ -27,7 +27,13 @@ class AuthorityError(ValueError):
 
 
 def _canon(value) -> str:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    """One scheme for new code: `gama-l.jcs1`, so a delegation and a document sort keys the same way.
+
+    (The receipt envelope keeps its own pinned canonicaliser, because changing it would change the
+    hash of every receipt already written. New formats use `gama_canon`.)
+    """
+    import gama_canon
+    return gama_canon.canonical(value)
 
 
 def claim_bytes(claim: dict) -> bytes:
