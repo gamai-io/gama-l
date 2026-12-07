@@ -1777,6 +1777,8 @@ BUILTINS = {
     "date_add": (set(), "Text"),
     "http_json": ({"net.fetch"}, "Json"),
     "json_parse": (set(), "Json"),
+    "assert": (set(), "Bool"),
+    "expect_eq": (set(), "Bool"),
     "parse_currency": (set(), "Decimal"),
     "Ok": (set(), "Result"),
     "Err": (set(), "Result"),
@@ -5219,6 +5221,7 @@ class Interpreter:
         self.env = Env(); self.funcs = {}; self.records = {}; self.record_env = {}; self.enums = {}; self.out = []; self.memory = {}
         self.proofs = {}; self.proof_chain = []; self.prev_proof = "GENESIS"; self.interactive = interactive
         self.verify_failures = 0
+        self.assertions = 0
         self.trace = []
         self.trace_file = os.environ.get("GAMA_L_TRACE_FILE") or ""
         self.budget_state = None
@@ -5761,6 +5764,24 @@ class Interpreter:
         if base == "Text":
             return str(value)
         return value
+
+    def _refusal_receipt(self, tool, args, verdict, line, col):
+        """Proof of what was refused: a chained record, not just a log line."""
+        import hashlib as _h
+        payload = {"tool": tool,
+                   "args_sha256": _h.sha256(json.dumps(args, sort_keys=True, default=str).encode()).hexdigest(),
+                   "decision": verdict.get("decision"), "tier": verdict.get("tier"),
+                   "reason": verdict.get("reason"), "decision_hash": verdict.get("decision_hash")}
+        name = "refused_%s_%s" % (tool, payload["args_sha256"][:8])
+        self.trace_event("guard", tool=tool, verdict=verdict.get("decision") or "deny",
+                         tier=verdict.get("tier"))
+        self.trace_event("refused", tool=tool, decision=verdict.get("decision"),
+                         tier=verdict.get("tier"))
+        try:
+            self.prove(name, payload)
+        except GamaError:
+            pass
+        return payload
 
     def _require_cap(self, capability, line, col):
         """Enforced only when GAMA_L_REQUIRE_CAPS=1; grant/revoke are recorded either way."""
@@ -6411,7 +6432,11 @@ class Interpreter:
                         try:
                             verdict = gama_guard.require(name, args, prompt)
                         except gama_guard.GuardDenied as exc:
-                            self.trace_event("guard", tool=name, verdict="deny")
+                            try:
+                                details = gama_guard.check(name, args, prompt)
+                            except Exception:
+                                details = {"decision": "deny"}
+                            self._refusal_receipt(name, args, details, e.line, e.col)
                             raise GamaRuntimeError(str(exc), e.line, e.col) from None
                         except gama_guard.GuardUnavailable as exc:
                             self.trace_event("guard", tool=name, verdict="unavailable")
@@ -6662,6 +6687,22 @@ class Interpreter:
                 self.trace_event("net_fetch", host=url.split("/")[2] if "//" in url else url,
                                  bytes=len(body))
                 return parsed
+            if e.name == "assert":
+                condition = self.expr(e.args[0], env, row)
+                message = str(self.expr(e.args[1], env, row)) if len(e.args) > 1 else ""
+                self.assertions += 1
+                if not self.truth(condition):
+                    raise GamaRuntimeError("assertion failed" + (": " + message if message else ""),
+                                           e.line, e.col)
+                return True
+            if e.name == "expect_eq":
+                left = self.expr(e.args[0], env, row)
+                right = self.expr(e.args[1], env, row)
+                self.assertions += 1
+                if left != right:
+                    raise GamaRuntimeError("expect_eq failed: %r != %r" % (left, right),
+                                           e.line, e.col)
+                return True
             if e.name == "remember": self.memory[str(self.expr(e.args[0], env, row))] = self.expr(e.args[1], env, row); return True
             if e.name == "recall": return self.memory.get(str(self.expr(e.args[0], env, row)))
             if e.name == "wait_user":
@@ -6739,7 +6780,12 @@ class Interpreter:
                         verdict = gama_guard.require(e.name, bound,
                                                      os.environ.get("GAMA_L_GUARD_TEXT", ""))
                     except (gama_guard.GuardDenied, gama_guard.GuardUnavailable) as exc:
-                        self.trace_event("guard", tool=e.name, verdict="deny")
+                        try:
+                            details = gama_guard.check(e.name, bound,
+                                                       os.environ.get("GAMA_L_GUARD_TEXT", ""))
+                        except Exception:
+                            details = {"decision": "deny"}
+                        self._refusal_receipt(e.name, bound, details, e.line, e.col)
                         raise GamaRuntimeError(str(exc), e.line, e.col) from None
                     self.trace_event("guard", tool=e.name, verdict=verdict.get("decision"),
                                      tier=verdict.get("tier"))
@@ -7093,6 +7139,9 @@ def receipt_main(argv=None) -> int:
     a = ap.parse_args(argv)
 
     if a.action == "verify":
+        if not os.path.exists(a.path):
+            print("receipt: no such file: %s" % a.path, file=sys.stderr)
+            return 2
         result = R.verify_file(a.path, require_signature=a.require_signature)
         if a.json:
             print(json.dumps(result, ensure_ascii=False))
@@ -7581,6 +7630,15 @@ def main(argv=None):
     if a.cmd != "fmt" and (a.check or a.write):
         print("error: --check/--write are only valid with the 'fmt' command", file=sys.stderr)
         return 2
+    if a.cmd == "test" and a.file:
+        it = run_file(a.file, interactive=False)
+        for line in it.out:
+            print(line)
+        failed = getattr(it, "verify_failures", 0)
+        total = getattr(it, "assertions", 0)
+        print("%s: %d assertion(s), %d failed check(s)" % (
+            a.file, total, failed), file=sys.stderr)
+        return 0 if not failed else 1
     if a.cmd == "test":
         import pathlib as _pl
         import unittest

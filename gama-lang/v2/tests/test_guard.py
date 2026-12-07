@@ -145,5 +145,24 @@ class DirectToolGateTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.strip(), "ran")
 
+    def test_a_denial_leaves_a_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "p.gm"
+            path.write_text(self.PROGRAM)
+            ledger = Path(tmp) / "l.jsonl"
+            env = dict(os.environ, PYTHONPATH=str(ROOT), GAMA_L_REQUIRE_CAPS="1",
+                       GAMA_L_REQUIRE_GATE="1", GAMA_L_PROOF_LEDGER=str(ledger))
+            subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "run", str(path)],
+                           env=env, capture_output=True, text=True, timeout=120)
+            self.assertTrue(ledger.exists(), "no receipt for the refusal")
+            import json
+            record = json.loads(ledger.read_text().splitlines()[0])
+            self.assertTrue(record["name"].startswith("refused_shell_"))
+            self.assertEqual(record["value"]["decision"], "deny")
+            self.assertEqual(record["value"]["tier"], "IRREVERSIBLE")
+            verify = subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "receipt", "verify",
+                                     str(ledger)], env=env, capture_output=True, text=True)
+            self.assertEqual(verify.returncode, 0, verify.stdout)
+
 if __name__ == "__main__":
     unittest.main()

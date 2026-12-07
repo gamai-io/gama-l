@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.11.0 — 2026-12-07
+
+- **Proof of what was refused**: a denied tool call now leaves a chained receipt
+  (`refused_<tool>_<args sha>`) with the decision, tier and reason, next to the trace event.
+  `receipt verify` checks it like any other receipt, so an audit shows what ran *and* what was
+  stopped.
+- **Assertions in the language**: `assert(cond, message?)` and `expect_eq(a, b)` count themselves;
+  `gama-l test case.gm` runs a `.gm` file as a test, prints `N assertion(s), M failed check(s)` and
+  exits 1 on the first failure.
+- `gama-l receipt verify` on a missing file now says so and exits 2 instead of raising.
+
+
 ## 2.10.0 — 2026-12-07
 
 The five things a small program kept hitting, with the effects they declare:
