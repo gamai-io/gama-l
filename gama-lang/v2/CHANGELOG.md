@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.13.1 — 2026-12-07
+
+- `docs/demo.sh`: the whole product in about a minute, offline — test, debugger, receipt, tamper,
+  audit bundle with a rerun. The transcript is `docs/demo-all.png` and it sits at the top of the
+  README.
+
+
 ## 2.13.0 — 2026-12-07
 
 - **`gama-l debug FILE --break 12`**: breakpoints by line, `s` step, `c` continue, `p EXPR`,

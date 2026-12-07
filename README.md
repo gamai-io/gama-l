@@ -29,6 +29,10 @@ python3-venv` 14.8 s · venv 6.0 s · pip 1.6 s · play 1.3 s). `docs/Dockerfile
 docker build -t gama-l -f docs/Dockerfile . && docker run --rm gama-l play
 ```
 
+![the whole product, offline: test, debug, receipt, tamper, bundle](docs/demo-all.png)
+
+The whole product in about a minute, with no model and no network: `bash docs/demo.sh`.
+
 ![run, verify, change one digit, verify fails](docs/demo.png)
 
 A 60-second demo:
