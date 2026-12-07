@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.12.1 — 2026-12-07
+
+- `gama_semver` and `gama_attest` were missing from `py-modules`, so a wheel installed from PyPI
+  could not resolve a version constraint or grade an attestation. Both are packaged now, and
+  `tests/test_packaging_modules.py` fails if any runtime module is left out again.
+
+
 ## 2.12.0 — 2026-12-07
 
 - **Semver constraints in the package manager**: `^1.2`, `~1.2.3`, `>=1.1,<2`, `1.2.*`, `*` and
