@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gama-agent"
+version = "0.1.2"
+description = "The guarded GAMA-L stack: the language plus the decision gate, in one install."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+dependencies = ["gama-l>=2.1.0", "gama-decision-os>=3.2.2"]
+
+[project.scripts]
+gama-agent = "gama_agent_cli:main"
+
+[tool.setuptools]
+py-modules = ["gama_agent_cli"]
