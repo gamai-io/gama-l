@@ -1784,6 +1784,8 @@ BUILTINS = {
     "vat_lines": (set(), "Json"),
     "parse_money": (set(), "Decimal"),
     "fmt_money": (set(), "Text"),
+    "canon": (set(), "Text"),
+    "doc_digest": (set(), "Text"),
     "parse_currency": (set(), "Decimal"),
     "Ok": (set(), "Result"),
     "Err": (set(), "Result"),
@@ -6820,6 +6822,18 @@ class Interpreter:
                 except _money.MoneyError as exc:
                     raise GamaRuntimeError("money: %s" % exc, e.line, e.col) from None
                 return {k: (str(v) if isinstance(v, Decimal) else v) for k, v in result.items()}
+            if e.name in ("canon", "doc_digest"):
+                import gama_canon as _canon
+                try:
+                    value = self.expr(e.args[0], env, row)
+                    if isinstance(value, RecordVal):
+                        value = dict(value.fields)
+                    if e.name == "canon":
+                        return _canon.canonical(value)
+                    scheme = str(self.expr(e.args[1], env, row)) if len(e.args) > 1 else _canon.SCHEME
+                    return _canon.digest(value, scheme)
+                except _canon.CanonError as exc:
+                    raise GamaRuntimeError("canon: %s" % exc, e.line, e.col) from None
             if e.name == "remember": self.memory[str(self.expr(e.args[0], env, row))] = self.expr(e.args[1], env, row); return True
             if e.name == "recall": return self.memory.get(str(self.expr(e.args[0], env, row)))
             if e.name == "wait_user":
@@ -7267,6 +7281,9 @@ def receipt_main(argv=None) -> int:
     c.add_argument("path")
     c.add_argument("--witness", default=None, help="witness URL (default %s)" % R.DEFAULT_WITNESS)
     c.add_argument("--identity", default=None)
+    an = sub.add_parser("anchor", help="write {head, count, at} for a ledger so truncation is visible")
+    an.add_argument("path")
+    an.add_argument("--out", default=None)
     au = sub.add_parser("audit", help="check the whole ledger as a book: hashes, chain, sequence, anchor")
     au.add_argument("path")
     au.add_argument("--anchor", default=None, help="a file with {head, count} to detect truncation")
@@ -7279,6 +7296,23 @@ def receipt_main(argv=None) -> int:
     w.add_argument("--kind", default="mandate", choices=["mandate"])
     w.add_argument("--out", default=None)
     a = ap.parse_args(argv)
+
+    if a.action == "anchor":
+        if not os.path.exists(a.path):
+            print("receipt anchor: no such file: %s" % a.path, file=sys.stderr)
+            return 2
+        records = R.load_records(a.path)
+        anchor = {"head": records[-1].get("sha256") if records else "GENESIS",
+                  "count": len(records),
+                  "at": __import__("datetime").datetime.now(
+                      __import__("datetime").timezone.utc).isoformat(timespec="seconds"),
+                  "ledger": os.path.basename(a.path)}
+        text = json.dumps(anchor, ensure_ascii=False)
+        if a.out:
+            with open(a.out, "w", encoding="utf-8") as fh:
+                fh.write(text + "\n")
+        print(text)
+        return 0
 
     if a.action == "audit":
         if not os.path.exists(a.path):

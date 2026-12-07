@@ -65,5 +65,19 @@ class LedgerAuditTests(unittest.TestCase):
         self.assertIn("chain intact", done.stdout)
 
 
+    def test_the_anchor_command_writes_head_and_count(self):
+        out = self.dir / "head.json"
+        env = dict(os.environ, PYTHONPATH=str(ROOT))
+        done = subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "receipt", "anchor",
+                               str(self.ledger), "--out", str(out)],
+                              env=env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        anchor = json.loads(out.read_text())
+        self.assertEqual(anchor["count"], 3)
+        self.assertEqual(len(anchor["head"]), 64)
+        audit, result = self._audit("--anchor", str(out))
+        self.assertEqual(audit.returncode, 0, audit.stdout)
+        self.assertTrue(result["ok"])
+
 if __name__ == "__main__":
     unittest.main()

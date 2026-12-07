@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.3.0 — 2026-12-07
+
+- **A named canonical form** (`gama_canon`): `canon(x)` and `doc_digest(x, scheme?)` implement
+  `gama-l.jcs1` — sorted keys, no whitespace, `-0` as `0`, NaN/Infinity refused, unicode not
+  escaped. The scheme name is inside the digest, so a document digest cannot be reused as a key
+  thumbprint.
+- **`gama-l receipt anchor LEDGER --out head.json`**: writes `{head, count, at}`; `receipt audit
+  --anchor` then reports `head_changed` / `truncated` when a ledger is shortened.
+
+
 ## 3.2.1 — 2026-12-07
 
 - `vat_lines` records `vat_method: per_line | aggregate` next to the amounts, so the one-cent
