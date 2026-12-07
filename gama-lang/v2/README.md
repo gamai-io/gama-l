@@ -29,8 +29,9 @@ decision, executes once, and emits a receipt that anyone can check offline.
   the loop refuses rather than bypasses. Nothing here adds a required dependency
 
 ```bash
+python3 -m venv .venv && . .venv/bin/activate    # Ubuntu/Debian refuse a system-wide pip
 pip install gama-l
-gama-l examples --out examples && gama-l run examples/invoice.gm
+gama-l play                # a proof, run and verified in a second process (~1 s)
 gama-l doctor              # 8 checks: parser, checker, examples, ledger, sql, package, lsp, format
 ```
 

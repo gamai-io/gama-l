@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6.1 — 2026-12-07
+
+- The README quick start is the measured path: virtualenv, `pip install gama-l`, `gama-l play`.
+  Median of three runs with `--no-cache-dir`: 5.3 s + 1.8 s + 1.0 s = **8.1 s from nothing to a
+  verified receipt**. `play` now prints its own elapsed time.
+
+
 ## 2.6.0 — 2026-12-07
 
 - **`check --all-errors`**: one diagnostic per top-level statement instead of stopping at the

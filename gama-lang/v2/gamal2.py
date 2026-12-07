@@ -6988,6 +6988,7 @@ def play(argv=None) -> int:
     import subprocess
     import tempfile
 
+    started = __import__("time").monotonic()
     work = _pl.Path(tempfile.mkdtemp(prefix="gama-l-play-"))
     ledger = work / "proofs.jsonl"
     source = gama_l_examples.directory() / "proof.gm"
@@ -7014,7 +7015,8 @@ def play(argv=None) -> int:
         print("play: verification failed", file=sys.stderr)
         return second.returncode
 
-    print("\nplay: ok — a receipt was written and a second process verified it.")
+    print("\nplay: ok — a receipt was written and a second process verified it (%.1f s)."
+          % (__import__("time").monotonic() - started))
     print("files: %s" % work)
     return 0
 

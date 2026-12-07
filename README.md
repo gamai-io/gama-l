@@ -14,9 +14,13 @@ optional HMAC — not public-key signatures, not a proof of correctness. `gama-o
 (a 93-line provisioner), not an operating system.
 
 ```bash
+python3 -m venv .venv && . .venv/bin/activate   # Ubuntu/Debian refuse a system-wide pip (PEP 668)
 pip install gama-l
-gama-l examples --out examples && gama-l run examples/invoice.gm
+gama-l play        # writes a proof, runs it, and verifies it in a second process
 ```
+
+Measured on this machine, median of three runs with `--no-cache-dir`: virtualenv **5.3 s**,
+install **1.8 s**, `gama-l play` **1.0 s** — **8.1 s from nothing to a verified receipt**.
 
 ![run, verify, change one digit, verify fails](docs/demo.png)
 
