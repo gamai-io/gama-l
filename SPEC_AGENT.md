@@ -192,7 +192,7 @@ before anything runs. Each verdict is a `guard` event in the trace.
 
 ## What this does not do
 
-- Not a compiler: it is an interpreter over CPython, as in GAMA-L 2.0.23.
+- Not a compiler: it is an interpreter over CPython, as in GAMA-L 2.1.x.
 - No deep schema validation for nested records; nested fields are typed as `record` and not
   inspected.
 - The decision gate is a deterministic rule engine, not a proof; it cannot see intent.
