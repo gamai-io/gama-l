@@ -33,6 +33,15 @@ docker build -t gama-l -f docs/Dockerfile . && docker run --rm gama-l play
 
 The whole product in about a minute, with no model and no network: `bash docs/demo.sh`.
 
+With a real model (`bash docs/demo-agent.sh`): typed inference from a record, an agent loop that
+picks a declared tool under the gate, and a refusal that leaves a receipt.
+
+![typed inference, an agent loop, and a refused call proven by a receipt](docs/demo-agent.png)
+
+[`docs/WHAT_IS_GAMA_L.md`](docs/WHAT_IS_GAMA_L.md) is the one-page explanation of what this is.
+
+
+
 ![run, verify, change one digit, verify fails](docs/demo.png)
 
 A 60-second demo:

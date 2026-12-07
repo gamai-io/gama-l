@@ -33,7 +33,8 @@ decision, executes once, and emits a receipt that anyone can check offline.
   the loop refuses rather than bypasses. Nothing here adds a required dependency
 
 The whole product in about a minute, with no model and no network: `bash docs/demo.sh`
-(transcript: `docs/demo-all.png` in the repository).
+(transcript: `docs/demo-all.png`). With a model: `bash docs/demo-agent.sh`. The one-page
+explanation is `docs/WHAT_IS_GAMA_L.md`.
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate    # Ubuntu/Debian refuse a system-wide pip

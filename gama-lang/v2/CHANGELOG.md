@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.13.3 — 2026-12-07
+
+- `docs/demo-agent.sh` (a real model: typed inference, the agent loop under the gate, a refusal that
+  leaves a receipt) with its transcript `docs/demo-agent.png`, and `docs/WHAT_IS_GAMA_L.md`, the
+  one-page explanation of what the language is and is not.
+
+
 ## 2.13.2 — 2026-12-07
 
 - Documentation only: the PyPI page now points at `docs/demo.sh` and its transcript as well.
