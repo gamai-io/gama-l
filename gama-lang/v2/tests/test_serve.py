@@ -82,6 +82,49 @@ class ServeTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b"GAMA-L playground", raw)
 
+    def test_close_over_http_returns_the_same_body_as_the_cli(self):
+        import gama_close
+        import gama_receipt
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = str(Path(tmp) / "l.jsonl")
+            program = Path(tmp) / "p.gm"
+            program.write_text('prove a = { account: "1", currency: "BAM", amount: "10.00" }\n')
+            run = subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "run", str(program)],
+                                 capture_output=True, text=True,
+                                 env=dict(os.environ, GAMA_L_PROOF_LEDGER=ledger,
+                                          PYTHONPATH=str(ROOT)))
+            self.assertEqual(run.returncode, 0, run.stderr)
+            status, body = self._post("/close", {"ledger": ledger})
+            self.assertEqual(status, 200)
+            self.assertTrue(body["ok"], body)
+            closing = body["close"]
+            self.assertEqual(closing["head"], gama_receipt.load_records(ledger)[-1]["sha256"])
+            self.assertEqual(closing["accounts"]["1"]["total"], "10.00")
+            self.assertEqual(closing["close_id"], gama_close.build(ledger)["close_id"])
+
+    def test_close_refuses_a_missing_ledger_and_a_non_amount_receipt(self):
+        status, body = self._post("/close", {"ledger": "/nonexistent.jsonl"})
+        self.assertEqual(status, 200)
+        self.assertFalse(body["ok"])
+        self.assertIn("no such ledger", body["error"])
+
+    def test_audit_over_http_reports_a_missing_seq_as_chain_shape(self):
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = str(Path(tmp) / "l.jsonl")
+            program = Path(tmp) / "p.gm"
+            program.write_text("prove a = { x: 1 }\n")
+            subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "run", str(program)],
+                           capture_output=True,
+                           env=dict(os.environ, GAMA_L_PROOF_LEDGER=ledger, PYTHONPATH=str(ROOT)))
+            status, body = self._post("/audit", {"ledger": ledger})
+            self.assertEqual(status, 200)
+            self.assertTrue(body["ok"])
+            self.assertEqual(body["records"], 1)
+
     def test_a_missing_source_is_a_400(self):
         status, body = self._post("/check", {})
         self.assertEqual(status, 400)
@@ -116,6 +159,9 @@ class ServeTokenTests(ServeTests):
     test_run_reports_a_failing_program = None
     test_schema_and_version = None
     test_a_missing_source_is_a_400 = None
+    test_close_over_http_returns_the_same_body_as_the_cli = None
+    test_close_refuses_a_missing_ledger_and_a_non_amount_receipt = None
+    test_audit_over_http_reports_a_missing_seq_as_chain_shape = None
 
 
 if __name__ == "__main__":

@@ -117,6 +117,9 @@ def _make_handler(gamal2_module, token: str):
                 _json_response(self, 401, {"ok": False, "error": "unauthorized"})
                 return
             body = self._body()
+            if self.path in ("/close", "/audit"):
+                _json_response(self, 200, _ledger_op(self.path, body))
+                return
             source = body.get("source")
             if not isinstance(source, str) or not source.strip():
                 _json_response(self, 400, {"ok": False, "error": "source is required"})
@@ -130,6 +133,35 @@ def _make_handler(gamal2_module, token: str):
             _json_response(self, 404, {"ok": False, "error": "not found"})
 
     return Handler
+
+
+def _ledger_op(path: str, body: dict) -> dict:
+    """`/close` and `/audit` over an existing ledger file.
+
+    No key is accepted here on purpose: a service that will sign with whatever path you send it is
+    a service that will sign with any key on the box. `close` returns the unsigned body; sign it
+    where the key lives (`gama-l receipt close --key`).
+    """
+    ledger = body.get("ledger")
+    if not isinstance(ledger, str) or not ledger.strip():
+        return {"ok": False, "error": "ledger is required"}
+    if not os.path.exists(ledger):
+        return {"ok": False, "error": "no such ledger: %s" % ledger}
+    try:
+        if path == "/audit":
+            import gama_receipt
+            return gama_receipt.audit_file(ledger, body.get("anchor"))
+        import gama_close
+        previous = body.get("previous")
+        if previous is not None and not isinstance(previous, dict):
+            return {"ok": False, "error": "previous must be an object"}
+        # Wrapped, because the closing body is hashed exactly as built: adding "ok" inside it would
+        # change the close_id the caller is supposed to check.
+        return {"ok": True, "close": gama_close.build(ledger, body.get("from"), body.get("to"),
+                                                      previous)}
+    except Exception as exc:                      # a refusal is an answer, not a crash
+        code = getattr(exc, "code", None)
+        return {"ok": False, "error": str(exc), "code": code}
 
 
 def _version() -> str:

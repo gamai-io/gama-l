@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.11.0 — 2026-12-08
+
+- **`POST /close` and `POST /audit`** on `gama-l serve`, so an agent that is not Python can close a
+  ledger and check it without the CLI. `/close` returns `{"ok": true, "close": {...}}` — the closing
+  body is hashed exactly as built, so `close_id` stays verifiable; `/audit` returns the same
+  `audit_file` verdict the CLI prints.
+- Callers can supply `from`, `to` and `previous` on `/close`, so a service can keep its own closing
+  chain. Refusals (missing ledger, receipt without an amount, mixed currency) come back as
+  `{"ok": false, "error": ..., "code": ...}` with HTTP 200 — a refusal is an answer.
+- **No endpoint signs.** A service that signs with whatever key path a request names is a service
+  that signs with any key on the box; signing stays on the CLI where the key lives.
+
+
 ## 3.10.0 — 2026-12-08
 
 `gama-l close` — the trial balance over a receipt chain, designed from a review by both sisters
