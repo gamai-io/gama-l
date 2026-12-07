@@ -27,6 +27,7 @@ class SignedReceiptTests(unittest.TestCase):
         (self.dir / "p.gm").write_text(PROGRAM)
         self.ledger = self.dir / "l.jsonl"
         self.env["GAMA_L_PROOF_LEDGER"] = str(self.ledger)
+        self.env["GAMA_L_PROOF_KEY_FILE"] = str(self.dir / ".gama" / "receipt.key")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -61,9 +62,8 @@ class SignedReceiptTests(unittest.TestCase):
         self.assertIn("wrong_signer", verify.stdout)
 
     def test_an_unsigned_ledger_fails_require_signature(self):
-        unsigned = dict(self.env, GAMA_L_PROOF_SIGN="0",
-                        GAMA_L_PROOF_KEY_FILE=str(self.dir / "missing.key"))
-        (self.dir / ".gama" / "receipt.key").rename(self.dir / "saved.key")
+        unsigned = dict(self.env, GAMA_L_PROOF_SIGN="0")
+        unsigned.pop("GAMA_L_PROOF_KEY_FILE", None)
         run = self._cli(["run", "p.gm"], unsigned, self.dir)
         self.assertEqual(run.returncode, 0, run.stderr)
         verify = self._cli(["receipt", "verify", "l.jsonl", "--require-signature"], unsigned, self.dir)

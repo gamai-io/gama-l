@@ -5109,18 +5109,16 @@ def _proof_signer():
     import gama_receipt as _gr
     path = os.environ.get("GAMA_L_PROOF_KEY_FILE")
     if not path:
+        if os.environ.get("GAMA_L_PROOF_SIGN") != "1":
+            return None
         candidate = pathlib.Path(".gama") / "receipt.key"
-        path = str(candidate) if candidate.exists() else None
-        if path is None:
-            if os.environ.get("GAMA_L_PROOF_SIGN") != "1":
-                return None
-            path = str(candidate)
-            candidate.parent.mkdir(parents=True, exist_ok=True)
-            candidate.write_bytes(os.urandom(32))
-            try:
-                os.chmod(candidate, 0o600)
-            except OSError:
-                pass
+        path = str(candidate)
+        candidate.parent.mkdir(parents=True, exist_ok=True)
+        candidate.write_bytes(os.urandom(32))
+        try:
+            os.chmod(candidate, 0o600)
+        except OSError:
+            pass
     try:
         raw = pathlib.Path(path).read_bytes()
     except OSError:
