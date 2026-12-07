@@ -1,12 +1,12 @@
 __pycache__/
 *.pyc
-
-# gama-secrets-guard
-.env
-*.token
-*.key
-*.pem
-tenants.json
-.git-credentials
-__pycache__/
-*.pyc
+build/
+dist/
+*.egg-info/
+.venv/
+venv/
+lib/
+bin/
+include/
+share/
+pyvenv.cfg
