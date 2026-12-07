@@ -8031,6 +8031,10 @@ def main(argv=None):
                     help="report one error per top-level statement instead of stopping at the first")
     ap.add_argument("--json-errors", action="store_true",
                     help="print diagnostics as one JSON object on stdout (for programs that write .gm)")
+    ap.add_argument("--contracts", action="store_true",
+                    help="check: decide each requires/ensures clause statically (proven/refuted/unknown)")
+    ap.add_argument("--assume", action="append", default=[], metavar="NAME=LO..HI",
+                    help="check --contracts: a range to assume for a parameter (repeatable)")
     a = ap.parse_intermixed_args(argv)
     if a.cmd != "fmt" and (a.check or a.write):
         print("error: --check/--write are only valid with the 'fmt' command", file=sys.stderr)
@@ -8073,6 +8077,28 @@ def main(argv=None):
     if not a.file:
         print("usage: gamal2.py run FILE.gm"); return 2
     try:
+        if a.cmd == "check" and getattr(a, "contracts", False):
+            import gama_contracts as _contracts
+            source = pathlib.Path(a.file).read_text(encoding="utf-8")
+            try:
+                assumptions = dict(_contracts.parse_assumption(item) for item in a.assume)
+            except _contracts.ContractError as exc:
+                print("error: %s" % exc, file=sys.stderr)
+                return 2
+            try:
+                report = _contracts.check_source(source, assumptions)
+            except _contracts.ContractError as exc:
+                print("error: %s" % exc, file=sys.stderr)
+                return 2
+            if a.json_errors:
+                print(json.dumps(report, ensure_ascii=False))
+            else:
+                for item in report["findings"]:
+                    print("%-8s %s %s: %s" % (item["verdict"], item["function"], item["kind"],
+                                              item["detail"]))
+                print("%d clause(s): %d proven, %d refuted, %d unknown"
+                      % (report["clauses"], report["proven"], report["refuted"], report["unknown"]))
+            return 0 if report["ok"] else 1
         if a.cmd == "check":
             if a.all_errors:
                 src = pathlib.Path(a.file).read_text(encoding="utf-8")

@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.7.0 — 2026-12-07
+
+- **`gama-l check FILE --contracts [--assume NAME=LO..HI]`**: interval analysis over `requires` /
+  `ensures` clauses, now wired into the checker. Each clause is `proven`, `refuted` (no value of the
+  assumed ranges satisfies it — a bug) or `unknown`; only a refutation fails the command. `--json-errors`
+  returns the same findings. The assumptions are supplied by the caller on purpose: the source says
+  `n: Int`, not `1..10`, and a tool that guessed the range would be inventing its own premise.
+
+
 ## 3.6.0 — 2026-12-07
 
 - **Signed authority with a scope** (`gama_authority`): `receipt delegate --key SEED --subject NAME

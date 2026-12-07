@@ -27,6 +27,10 @@ decision, executes once, and emits a receipt that anyone can check offline.
 - **signed authority with a scope**: `receipt delegate --max-amount 500 --tools pay --expires
   2027-01-31` signs a delegation; `receipt check-delegation --parent` refuses a child that widens
   the amount, adds a tool, or extends the expiry (`amount_widened`, `tools_widened`, `expiry_extended`)
+- **contracts can be decided statically, sometimes**: `gama-l check FILE --contracts --assume
+  n=1..10` proves a clause (`n >= 0` under `n in [1,10]`), refutes one no input can satisfy
+  (`requires 2 > 3`), and otherwise says `unknown` — the three answers are printed, and `unknown` is
+  never counted as success
 - **contracts on functions**: `requires` and `ensures` clauses are checked at call time; a violated
   clause stops the call with the function's name. `check` also rejects a malformed clause
   (`E_CONTRACT`: not boolean, or `result` used in `requires`). They are runtime contracts, not proofs
