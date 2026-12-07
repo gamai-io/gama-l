@@ -98,6 +98,7 @@ def vat_lines(lines, rate, currency: str = "BAM", per_line: bool = True,
         vat_d = quantize(net_d * rate_d, currency, rounding)
     return {"net": net_d, "vat": vat_d, "gross": quantize(net_d + vat_d, currency, rounding),
             "currency": str(currency).upper(), "per_line": bool(per_line),
+            "vat_method": "per_line" if per_line else "aggregate",
             "rounding": (rounding or "half_even").lower(), "lines": len(nets)}
 
 

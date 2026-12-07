@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.2.1 — 2026-12-07
+
+- `vat_lines` records `vat_method: per_line | aggregate` next to the amounts, so the one-cent
+  difference between the two is a stated choice rather than an accident. The docs say plainly that a
+  receipt proves the bytes were not altered, not that the arithmetic was right.
+
+
 ## 3.2.0 — 2026-12-07
 
 - **`gama-l receipt audit LEDGER [--anchor FILE]`**: checks every hash and `prev` link, then the

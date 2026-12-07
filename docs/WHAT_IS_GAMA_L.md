@@ -66,6 +66,9 @@ wheel) · `gama_mcp.py` (`gama_check`, `gama_schema`, `gama_run`, `gama_version`
 - the decision gate is a deterministic rule engine, not a proof of intent; its decisions can now be
   signed and replayed (`gama_policy`), and a refusal leaves a signed receipt;
 - contracts are runtime checks, not SMT proofs;
+- a receipt proves the bytes were not altered after writing; it does **not** prove the arithmetic,
+  the rate or the rounding were right — `gama_money` makes the rule part of the record so a reviewer
+  can disagree with a stated rule instead of guessing one;
 - nested record schemas are validated shallowly;
 - no hosted playground (the playground is local), no Marketplace extension (the `.vsix` is built but
   unpublished), no production registry server (the client is done);
