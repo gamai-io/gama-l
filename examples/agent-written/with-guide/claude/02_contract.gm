@@ -1,0 +1,12 @@
+# written by claude (claude-sonnet-4-6) on 2026-12-07, task 02_contract, attempt 1 of 3
+# prompt_sha256 45cc75ffde6db6dd
+
+fn withdraw(balance: Decimal, amount: Decimal) -> Decimal
+  requires amount > 0
+  ensures result >= 0
+{
+  return balance - amount
+}
+
+let balance_after = withdraw(100.00, 30.00)
+print balance_after

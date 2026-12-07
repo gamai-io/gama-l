@@ -1,0 +1,9 @@
+# written by claude (claude-sonnet-4-6) on 2026-12-07, task 03_tool, attempt 2 of 3
+# prompt_sha256 1c404a6913978869
+
+tool lookup_price(sku: Text) -> Decimal { return 199.00 }
+grant tool.lookup_price
+let price = lookup_price("A")
+prove sku_a_price = price
+print price
+verify sku_a_price

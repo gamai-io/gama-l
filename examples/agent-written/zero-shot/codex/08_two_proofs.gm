@@ -1,0 +1,8 @@
+# written by codex (codex-cli) on 2026-12-07, task 08_two_proofs, attempt 1 of 3, zero-shot
+# prompt_sha256 0a9093f9475d6dee
+
+prove first.posted = { amount: 100.00 }
+prove second.posted = { amount: 250.00 }
+verify first.posted
+verify second.posted
+print "two proofs verified"

@@ -1,0 +1,12 @@
+# written by claude (claude-sonnet-4-6) on 2026-12-07, task 07_discount, attempt 1 of 3, zero-shot
+# prompt_sha256 291a34147d6c6cc7
+
+fn discount(price: Decimal, pct: Decimal) -> Decimal
+  requires pct > 0
+  ensures result < price
+{
+  return round(price - (price * pct / 100), 2)
+}
+
+let result = discount(200.00, 15)
+print text(result)

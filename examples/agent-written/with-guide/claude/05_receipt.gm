@@ -1,0 +1,11 @@
+# written by claude (claude-sonnet-4-6) on 2026-12-07, task 05_receipt, attempt 1 of 3, zero-shot
+# prompt_sha256 567bb028e909fd0e
+
+record Invoice { id: Text, items: Int, total: Decimal }
+
+let doc: Invoice = Invoice { id: "MOCK-1", items: 3, total: 117.00 }
+
+prove doc.posted = { id: "MOCK-1", items: 3, total: 117.00 }
+verify doc.posted
+
+print trace_digest()

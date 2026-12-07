@@ -1,0 +1,13 @@
+# written by codex (codex-cli) on 2026-12-07, task 03_tool, attempt 1 of 3
+# prompt_sha256 1c404a6913978869
+
+tool lookup_price(sku: Text) -> Decimal {
+  if sku == "A" { return 199.00 }
+  return 249.00
+}
+grant tool.lookup_price
+let p = lookup_price("A")
+record Price { sku: Text, iznos: Decimal }
+prove price.lookup = Price { sku: "A", iznos: p }
+print p
+verify price.lookup

@@ -1,0 +1,8 @@
+# written by claude (claude-sonnet-4-6) on 2026-12-07, task 04_pipeline, attempt 2 of 3
+# prompt_sha256 31457f3e0cb85ae4
+
+let rows = sql("select konto, neto from kupdob")
+let filtered = rows | filter konto == "211008"
+let total = filtered | sum neto
+let result = round(total, 2)
+print result

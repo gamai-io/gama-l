@@ -1,0 +1,13 @@
+# written by claude (claude-sonnet-4-6) on 2026-12-07, task 06_pdv_ledger, attempt 1 of 3, zero-shot
+# prompt_sha256 7f2419346400cefa
+
+let net1: Decimal = 10000.00
+let net2: Decimal = 17939.60
+let net3: Decimal = 0.00
+let sum_nets: Decimal = net1 + net2 + net3
+let pdv: Decimal = round(sum_nets * 0.17, 2)
+let total: Decimal = sum_nets + pdv
+prove ledger.posted = { nets: sum_nets, pdv: pdv, total: total }
+verify ledger.posted
+print "PDV " + text(pdv)
+print "TOTAL " + text(total)

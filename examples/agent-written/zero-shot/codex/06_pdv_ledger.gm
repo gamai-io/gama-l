@@ -1,0 +1,13 @@
+# written by codex (codex-cli) on 2026-12-07, task 06_pdv_ledger, attempt 1 of 3, zero-shot
+# prompt_sha256 7f2419346400cefa
+
+let a = 10000.00
+let b = 17939.60
+let c = 0.00
+let neto = a + b + c
+let pdv = round(neto * 0.17, 2)
+let ukupno = neto + pdv
+prove ledger.posted = { neto: neto, pdv: pdv, ukupno: ukupno }
+print "PDV " + text(pdv)
+print "TOTAL " + text(ukupno)
+verify ledger.posted

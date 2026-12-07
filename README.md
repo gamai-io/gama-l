@@ -30,6 +30,22 @@ Agents are meant to write these files: `gama-l schema` prints the language surfa
 `gama-l new --schema spec.json` generates a typed skeleton, and `gama-l check FILE --json-errors`
 returns one JSON object with stable codes and positions. See [`AGENTS.md`](AGENTS.md).
 
+
+## Agent-written programs, with the evidence
+
+`examples/agent-written/` holds programs a model wrote from a task, judged by the checker, the
+runner and `replay` — nothing hand-edited:
+
+| arm | tasks | first attempt | after one repair | failed |
+|---|---|---|---|---|
+| zero-shot (syntax card only, held-out tasks) | 6 runs | 6 | 0 | 0 |
+| with `AGENTS.md` in the prompt (few-shot) | 8 runs | 6 | 2 | 2 |
+
+`PROVENANCE.md` is generated from `log.jsonl`; each line records the prompt hash, the sha256 of the
+file on disk, the time and the commit that judged it. `tools/agentwrite.py` reproduces the runs;
+`tests/test_agent_written.py` fails if any committed program stops checking or if a file no longer
+matches its log entry.
+
 Since 2.1 there is also an optional agent layer: `ask_json` / `infer` (the answer must match a
 declared shape), `spawn` / `await` under a shared `budget`, `grant` / `revoke`, `tool`
 declarations and an `agent` loop whose tool calls pass a decision gate first. See

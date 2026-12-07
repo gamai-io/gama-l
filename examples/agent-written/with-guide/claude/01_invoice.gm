@@ -1,0 +1,13 @@
+# written by claude (claude-sonnet-4-6) on 2026-12-07, task 01_invoice, attempt 1 of 3
+# prompt_sha256 fe0af530815e5b1a
+
+let konto = "211008"
+let neto = 27939.60
+let pdv = round(neto * 0.17, 2)
+let ukupno = neto + pdv
+record Posting { konto: Text, neto: Decimal, pdv: Decimal, ukupno: Decimal }
+print neto
+print pdv
+print ukupno
+prove invoice.posted = Posting { konto: konto, neto: neto, pdv: pdv, ukupno: ukupno }
+verify invoice.posted
