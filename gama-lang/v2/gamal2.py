@@ -1779,6 +1779,11 @@ BUILTINS = {
     "json_parse": (set(), "Json"),
     "assert": (set(), "Bool"),
     "expect_eq": (set(), "Bool"),
+    "money": (set(), "Decimal"),
+    "vat": (set(), "Json"),
+    "vat_lines": (set(), "Json"),
+    "parse_money": (set(), "Decimal"),
+    "fmt_money": (set(), "Text"),
     "parse_currency": (set(), "Decimal"),
     "Ok": (set(), "Result"),
     "Err": (set(), "Result"),
@@ -5186,8 +5191,13 @@ def _proof_binding(intent, lease):
             lease, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
     return "\n" + "\n".join(parts)
 
-def _proof_payload(prev, raw, intent=None, lease=None):
-    """Single canonical payload for both the hash chain and the HMAC signature."""
+def _proof_payload(prev, raw, intent=None, lease=None, seq=None):
+    """Single canonical payload for both the hash chain and the HMAC signature.
+
+    `seq` is deliberately *not* part of the payload: adding it would change every published
+    vector and every ledger written before numbering existed. The position is metadata, checked by
+    `receipt audit`; the tamper evidence for a shortened tail is the anchored head.
+    """
     return str(prev) + raw + _proof_binding(intent, lease)
 
 def _ledger_scan(data):
@@ -6064,7 +6074,13 @@ class Interpreter:
         rec_intent = rec.get("intent")
         rec_lease = rec.get("lease")
         prev = rec.get("prev", "GENESIS")
-        payload = _proof_payload(prev, raw, rec_intent, rec_lease)
+        payload = _proof_payload(prev, raw, rec_intent, rec_lease, rec.get("seq"))
+        if rec.get("seq") is not None:
+            try:
+                expected_index = int(rec.get("seq"))
+            except (TypeError, ValueError):
+                errs_seq = True
+                expected_index = None
         exp = hashlib.sha256(payload.encode()).hexdigest()
         errs = []
         if not hmac.compare_digest(exp, str(rec.get("sha256"))): errs.append("hash_mismatch")
@@ -6777,6 +6793,33 @@ class Interpreter:
                     raise GamaRuntimeError("expect_eq failed: %r != %r" % (left, right),
                                            e.line, e.col)
                 return True
+            if e.name in ("money", "parse_money", "fmt_money", "vat", "vat_lines"):
+                import gama_money as _money
+                try:
+                    if e.name == "money":
+                        cur = str(self.expr(e.args[1], env, row)) if len(e.args) > 1 else "BAM"
+                        return _money.quantize(self.expr(e.args[0], env, row), cur)
+                    if e.name == "parse_money":
+                        cur = str(self.expr(e.args[1], env, row)) if len(e.args) > 1 else "BAM"
+                        return _money.parse(self.expr(e.args[0], env, row), cur)
+                    if e.name == "fmt_money":
+                        cur = str(self.expr(e.args[1], env, row)) if len(e.args) > 1 else "BAM"
+                        return _money.format(self.expr(e.args[0], env, row), cur)
+                    if e.name == "vat":
+                        cur = str(self.expr(e.args[2], env, row)) if len(e.args) > 2 else "BAM"
+                        rounding = str(self.expr(e.args[3], env, row)) if len(e.args) > 3 else "half_even"
+                        result = _money.vat(self.expr(e.args[0], env, row),
+                                            self.expr(e.args[1], env, row), cur, rounding)
+                    else:
+                        per_line = bool(self.expr(e.args[2], env, row)) if len(e.args) > 2 else True
+                        rounding = str(self.expr(e.args[3], env, row)) if len(e.args) > 3 else "half_even"
+                        cur = str(self.expr(e.args[4], env, row)) if len(e.args) > 4 else "BAM"
+                        result = _money.vat_lines(self.expr(e.args[0], env, row),
+                                                  self.expr(e.args[1], env, row), cur,
+                                                  per_line, rounding)
+                except _money.MoneyError as exc:
+                    raise GamaRuntimeError("money: %s" % exc, e.line, e.col) from None
+                return {k: (str(v) if isinstance(v, Decimal) else v) for k, v in result.items()}
             if e.name == "remember": self.memory[str(self.expr(e.args[0], env, row))] = self.expr(e.args[1], env, row); return True
             if e.name == "recall": return self.memory.get(str(self.expr(e.args[0], env, row)))
             if e.name == "wait_user":
@@ -7224,6 +7267,10 @@ def receipt_main(argv=None) -> int:
     c.add_argument("path")
     c.add_argument("--witness", default=None, help="witness URL (default %s)" % R.DEFAULT_WITNESS)
     c.add_argument("--identity", default=None)
+    au = sub.add_parser("audit", help="check the whole ledger as a book: hashes, chain, sequence, anchor")
+    au.add_argument("path")
+    au.add_argument("--anchor", default=None, help="a file with {head, count} to detect truncation")
+    au.add_argument("--json", action="store_true")
     k = sub.add_parser("keygen", help="write an Ed25519 receipt key (32-byte seed) and its public key")
     k.add_argument("path")
     k.add_argument("--public", default=None)
@@ -7232,6 +7279,14 @@ def receipt_main(argv=None) -> int:
     w.add_argument("--kind", default="mandate", choices=["mandate"])
     w.add_argument("--out", default=None)
     a = ap.parse_args(argv)
+
+    if a.action == "audit":
+        if not os.path.exists(a.path):
+            print("receipt audit: no such file: %s" % a.path, file=sys.stderr)
+            return 2
+        result = R.audit_file(a.path, a.anchor)
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["ok"] else 1
 
     if a.action == "keygen":
         import base64

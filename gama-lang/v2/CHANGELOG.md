@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.2.0 — 2026-12-07
+
+- **`gama-l receipt audit LEDGER [--anchor FILE]`**: checks every hash and `prev` link, then the
+  anchored `{head, count}`. A record removed from the middle breaks the chain; a shortened tail
+  reports `head_changed` and `truncated`. Sequence numbers were prototyped and dropped: putting
+  them in the hash invalidates every published vector, and outside it they prove nothing that the
+  anchor does not.
+
+
+## 3.1.0 — 2026-12-07
+
+- **Money with an explicit rounding rule** (`gama_money`): ISO 4217 minor units (JPY 0, KWD 3,
+  CLF 4, the rest 2), `half_even` by default and `half_up`/`down`/`up`/`floor` on request.
+  `vat(net, 0.17)` returns a record with `net/vat/gross/currency/rounding`; `vat_lines(...)`
+  records whether VAT was rounded per line or on the total — the two differ by a cent on purpose.
+  `parse_money` reads both "1.234,56" and "1,234.56"; `fmt_money` always names the currency.
+- The 17% example still gives 4749.73 / 32689.33, now with the rule attached to the number.
+
+
 ## 3.0.1 — 2026-12-07
 
 - Receipts are signed only when a key is configured explicitly (`GAMA_L_PROOF_KEY_FILE`, or

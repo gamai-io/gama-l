@@ -53,7 +53,7 @@ def record_hash(rec: dict) -> str:
     import gamal2
     raw = gamal2._proof_raw(rec.get("name"), rec.get("value"))
     payload = gamal2._proof_payload(rec.get("prev") or "GENESIS", raw,
-                                    rec.get("intent"), rec.get("lease"))
+                                    rec.get("intent"), rec.get("lease"), rec.get("seq"))
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
@@ -342,3 +342,43 @@ def wrap_mandate(path: str, out: str | None = None) -> dict:
         with open(out, "w", encoding="utf-8") as fh:
             json.dump(payload, fh, indent=1, ensure_ascii=False)
     return {"ok": True, "wrapped": len(envelopes), "out": out, "first_hash": envelopes[0]["receipt_hash"][:16]}
+
+
+# --------------------------------------------------------------------------- ledger audit
+def audit_file(path: str, anchor_path: str | None = None) -> dict:
+    """Check a ledger as a book: every hash, the chain, the sequence numbers, and an anchor.
+
+    `seq` is what catches an excised record: a hash chain that lost its tail is still a valid
+    chain, but its numbering no longer runs 1..N and its head no longer matches the anchor.
+    """
+    records = load_records(path)
+    problems = []
+    prev = "GENESIS"
+    for index, rec in enumerate(records, 1):
+        digest = record_hash(rec)
+        if digest != str(rec.get("sha256", "")):
+            problems.append({"index": index, "error": "hash_mismatch"})
+        if rec.get("prev") != prev:
+            problems.append({"index": index, "error": "chain"})
+        seq = rec.get("seq")             # ledgers written before numbering existed have none
+        if seq is not None and int(seq) != index:
+            problems.append({"index": index, "error": "seq", "got": seq, "expected": index})
+        prev = str(rec.get("sha256") or digest)
+    head = records[-1].get("sha256") if records else "GENESIS"
+    result = {"ok": not problems, "records": len(records), "head": head,
+              "problems": problems[:20], "problem_count": len(problems)}
+    if anchor_path:
+        try:
+            anchor = json.loads(open(anchor_path, encoding="utf-8").read())
+        except (OSError, ValueError) as exc:
+            return dict(result, ok=False, anchor_error=str(exc))
+        if anchor.get("head") and anchor["head"] != head:
+            result["ok"] = False
+            result["problems"].append({"error": "head_changed", "anchor": anchor["head"], "now": head})
+            result["problem_count"] += 1
+        if anchor.get("count") is not None and int(anchor["count"]) > len(records):
+            result["ok"] = False
+            result["problems"].append({"error": "truncated", "anchor": anchor["count"],
+                                       "now": len(records)})
+            result["problem_count"] += 1
+    return result

@@ -5,6 +5,9 @@ decision, executes once, and emits a receipt that anyone can check offline.
 
 - an interpreter, not a compiler: Python 3.10+, Apache-2.0, no third-party dependencies
 - `sql`, `ask`, `prove`/`verify`, `match`, declared effects, a formatter, an LSP, a REPL
+- money with the rule said out loud: `money(x, "BAM")`, `vat(net, 0.17)`, `vat_lines([...], 0.17)`,
+  `parse_money("1.234,56")`, `fmt_money(x, "BAM")` — ISO 4217 minor units and `half_even` /
+  `half_up` as an argument, so a posted cent is a decision and not an accident
 - stdlib for small programs: `read_file` / `write_file` (confined to `GAMA_L_FS_ROOT`), `date_add`,
   `parse_currency` ("1.234,56" and "1,234.56"), `json_parse`, `http_json` (https only, no
   redirects, optional headers); fs and network are capability-gated and each read/write/fetch is a
