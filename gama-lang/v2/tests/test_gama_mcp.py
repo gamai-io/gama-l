@@ -133,6 +133,9 @@ class TestServerSurface(unittest.TestCase):
     EXPECTED = {"gama_check", "gama_schema", "gama_run", "gama_version"}
 
     def test_exactly_four_tools_registered(self) -> None:
+        if not hasattr(gama_mcp.mcp, "list_tools"):
+            # The fallback JSON-RPC loop keeps its registry in TOOLS; that is checked below.
+            self.skipTest("the mcp package is not installed; the raw loop exposes TOOLS")
         registered = {tool.name for tool in asyncio.run(gama_mcp.mcp.list_tools())}
         self.assertEqual(registered, self.EXPECTED)
 
