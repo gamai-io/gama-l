@@ -5764,6 +5764,24 @@ class Interpreter:
             raise GamaRuntimeError("capability missing: %s (grant %s)" % (capability, capability),
                                    line, col)
 
+    def _model_text(self, prompt: str, kind: str, model: str | None = None):
+        """Call the model, or serve the recorded answer when an audit bundle is being replayed."""
+        store_path = os.environ.get("GAMA_L_REPLAY_STORE")
+        mode = os.environ.get("GAMA_L_ASK_MODE", "live")
+        if store_path:
+            import gama_replay_io
+            store = gama_replay_io.Store.load(store_path) if os.path.exists(store_path) \
+                else gama_replay_io.Store()
+            result = gama_replay_io.ask_replayable(prompt, model=model, store=store, mode=mode)
+            if mode != "replay":
+                store.save(store_path)
+            return result["answer"]
+        import gama_ask
+        result = gama_ask.ask(prompt, model=model)
+        if not result.get("ok"):
+            raise GamaRuntimeError("ask: %s" % (result.get("error") or "no answer"))
+        return result["answer"]
+
     def _charge_call(self, line, col):
         if self.budget_state is None:
             return
@@ -5786,7 +5804,8 @@ class Interpreter:
         _t0 = __import__("time").monotonic()
         try:
             from gama_infer import ShapeError, ask_structured
-            value = ask_structured(prompt, schema, model=_route_model("infer"))
+            value = ask_structured(prompt, schema, model=_route_model("infer"),
+                                   call=lambda text: self._model_text(text, "infer", _route_model("infer")))
         except ShapeError as ex:
             raise GamaRuntimeError("infer %s: %s" % (node.type_name, ex), node.line, node.col) from None
         converted = {}
@@ -5808,6 +5827,7 @@ class Interpreter:
                 raise GamaRuntimeError("infer %s: field %s: %s" % (node.type_name, name, ex),
                                        node.line, node.col) from None
         self.trace_event("infer", type=node.type_name, schema=schema,
+                         prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest()[:16],
                          result_sha256=hashlib.sha256(
                              json.dumps(value, sort_keys=True, default=str).encode()).hexdigest(),
                          ms=round((__import__("time").monotonic() - _t0) * 1000, 1))
@@ -6502,7 +6522,8 @@ class Interpreter:
                     from gama_infer import ShapeError, ask_structured
                     _t0 = __import__("time").monotonic()
                     value = ask_structured(prompt, {k: str(v) for k, v in schema.items()},
-                                           model=_route_model("infer"))
+                                           model=_route_model("infer"),
+                                           call=lambda text: self._model_text(text, "infer", _route_model("infer")))
                     self.trace_event("infer", schema=sorted(schema),
                                      result_sha256=hashlib.sha256(
                                          json.dumps(value, sort_keys=True, default=str).encode()).hexdigest(),
@@ -6516,6 +6537,12 @@ class Interpreter:
                 if len(e.args) > 1:
                     ctx = self.expr(e.args[1], env, row)
                     p += "\n\nContext:\n" + (ctx if isinstance(ctx, str) else json.dumps(ctx, default=str, ensure_ascii=False))
+                if os.environ.get("GAMA_L_REPLAY_STORE") or os.environ.get("GAMA_L_ASK_MODE") == "replay":
+                    self._require_cap("model", e.line, e.col)
+                    answer = self._model_text(p, "ask")
+                    self.trace_event("ask", prompt_sha256=hashlib.sha256(p.encode()).hexdigest()[:16],
+                                     response_sha256=hashlib.sha256(str(answer).encode()).hexdigest()[:16])
+                    return answer
                 if os.environ.get("GAMA_L_AI_URL"):
                     try:
                         from gama_ai import AIError, ask as ai_ask
@@ -6537,8 +6564,14 @@ class Interpreter:
                     req = urllib.request.Request(url.rstrip("/") + "/v1/chat/completions", data=body, headers=headers)
                     with _NO_REDIRECT_OPENER.open(req, timeout=60) as r:
                         d = json.loads(r.read(1 << 20).decode())
-                    self.last_ask = {"model": model, "prompt_hash": hashlib.sha256(p.encode()).hexdigest()}
-                    return d["choices"][0]["message"]["content"]
+                    answer = d["choices"][0]["message"]["content"]
+                    self.last_ask = {"model": model,
+                                     "prompt_hash": hashlib.sha256(p.encode()).hexdigest(),
+                                     "response_hash": hashlib.sha256(str(answer).encode()).hexdigest()}
+                    self.trace_event("ask", model=model,
+                                     prompt_sha256=hashlib.sha256(p.encode()).hexdigest()[:16],
+                                     response_sha256=hashlib.sha256(str(answer).encode()).hexdigest()[:16])
+                    return answer
                 except Exception as ex:
                     raise GamaRuntimeError("ask failed: %s" % ex, e.line, e.col) from None
             if e.name == "remember": self.memory[str(self.expr(e.args[0], env, row))] = self.expr(e.args[1], env, row); return True
@@ -7275,6 +7308,9 @@ def main(argv=None):
         return play(argv[1:])
     if argv and argv[0] == "replay":
         return replay(argv[1:])
+    if argv and argv[0] == "bundle":
+        import gama_bundle
+        return gama_bundle.main(argv[1:])
     if argv and argv[0] == "guide":
         import gama_l_docs
         name = argv[1] if len(argv) > 1 else "agents"
@@ -7340,7 +7376,7 @@ def main(argv=None):
                 "gama-l schema [FILE] (surface as JSON), gama-l new --schema spec.json "
                 "(typed skeleton), gama-l receipt verify|countersign|wrap, gama-l route, "
                 "gama-l play, gama-l replay, gama-l ask"))
-    ap.add_argument("cmd", choices=["run", "check", "fmt", "test", "lsp", "doctor", "examples", "play", "replay", "ask", "serve", "guide"], nargs="?", default="run")
+    ap.add_argument("cmd", choices=["run", "check", "fmt", "test", "lsp", "doctor", "examples", "play", "replay", "ask", "serve", "guide", "bundle"], nargs="?", default="run")
     ap.add_argument("file", nargs="?")
     ap.add_argument("--interactive", action="store_true")
     ap.add_argument("--check", action="store_true",

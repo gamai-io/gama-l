@@ -58,14 +58,16 @@ def _prompt(prompt: str, schema: dict) -> str:
 
 
 def ask_structured(prompt: str, schema: dict, model: str | None = None,
-                   attempts: int = 2, timeout: int = 60) -> dict:
+                   attempts: int = 2, timeout: int = 60, call=None) -> dict:
     """Return a dict matching `schema`, or raise ShapeError with what was wrong."""
     last = None
     for attempt in range(1, max(1, attempts) + 1):
-        result = gama_ask.ask(_prompt(prompt, schema), model=model, timeout=timeout)
-        if not result.get("ok"):
+        full = _prompt(prompt, schema)
+        result = (call(full) if call is not None
+                  else gama_ask.ask(full, model=model, timeout=timeout))
+        if isinstance(result, dict) and not result.get("ok"):
             raise ShapeError(result.get("error") or "no answer")
-        text = (result.get("answer") or "").strip()
+        text = (result.get("answer") if isinstance(result, dict) else result or "").strip()
         if text.startswith("```"):
             text = text.split("```")[1]
             if text.startswith("json"):

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.7.0 — 2026-12-07
+
+The thing the others do not have: a run that touched a model, provable offline.
+
+- **`gama-l bundle build PROGRAM --out FILE`** writes one file binding the source (sha256), every
+  model call (prompt and response hashes plus the response), the receipt chain and the stdout, with
+  a manifest hash over all of it.
+- **`gama-l bundle verify FILE`** checks it without running: manifest, source, every receipt and
+  chain link, every recorded response, and that the trace belongs to the source hash.
+- **`--rerun`** executes the program with `GAMA_L_ASK_MODE=replay`: calls are served from the
+  bundle, no network and no model; stdout, receipts and trace must be identical or exit 1.
+- Model calls now put `prompt_sha256`/`response_sha256` into the trace (both `ask` and `infer`).
+
+
 ## 2.6.2 — 2026-12-07
 
 - Cold-machine measurement, not just a warm laptop: a bare `ubuntu:24.04` container reaches a
