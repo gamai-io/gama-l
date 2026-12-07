@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.10.0 — 2026-12-07
+
+The five things a small program kept hitting, with the effects they declare:
+
+- `read_file(path)` and `write_file(path, text)` with `fs.read` / `fs.write`. Paths are confined to
+  `GAMA_L_FS_ROOT` (default: the working directory); an escape is refused by name.
+- `date_add("2026-12-07", 30)` — ISO date arithmetic, no clock and no timezone surprises.
+- `parse_currency("1.234,56")` and `parse_currency("1,234.56")` both return `1234.56`; the last
+  separator wins.
+- `http_json(url)` with `net.fetch`: https only, redirects refused, response capped at 1 MiB.
+- The REPL (`gama-l repl`) and a formatter pass over the shipped examples; the LSP now reports the
+  real version instead of `2.0-core`.
+
+
+## 2.9.1 — 2026-12-07
+
+- **`gama-l repl`**: an interactive session that keeps state across lines, accepts multi-line
+  blocks, prints the value of a bare expression, and survives errors. `:help`, `:reset`,
+  `:load FILE`, `:quit`. It is runtime-checked on purpose — a later line may use a name defined
+  earlier, which the static checker cannot see.
+
+
 ## 2.9.0 — 2026-12-07
 
 Model calls now carry a provenance level, and the bundle never reports more than it can prove:

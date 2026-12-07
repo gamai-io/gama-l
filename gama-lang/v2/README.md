@@ -4,7 +4,11 @@ A small typed language for auditable business actions: one `.gm` file reads SQL,
 decision, executes once, and emits a receipt that anyone can check offline.
 
 - an interpreter, not a compiler: Python 3.10+, Apache-2.0, no third-party dependencies
-- `sql`, `ask`, `prove`/`verify`, `match`, declared effects, a formatter, an LSP
+- `sql`, `ask`, `prove`/`verify`, `match`, declared effects, a formatter, an LSP, a REPL
+- stdlib for small programs: `read_file` / `write_file` (confined to `GAMA_L_FS_ROOT`), `date_add`,
+  `parse_currency` ("1.234,56" and "1,234.56"), `json_parse`, `http_json` (https only, no
+  redirects, optional headers); fs and network are capability-gated and each read/write/fetch is a
+  trace event
 - a **core subset** of `SPEC_2.0.md`; what is missing is listed in `CONFORMANCE.md`
 - receipts are a hash chain plus an optional HMAC. They are **not** public-key signatures and not
   a proof of correctness
@@ -32,6 +36,7 @@ decision, executes once, and emits a receipt that anyone can check offline.
 python3 -m venv .venv && . .venv/bin/activate    # Ubuntu/Debian refuse a system-wide pip
 pip install gama-l
 gama-l play                # a proof, run and verified in a second process (~1 s)
+gama-l repl                # interactive; state persists across lines, :help for commands
 gama-l doctor              # 8 checks: parser, checker, examples, ledger, sql, package, lsp, format
 ```
 

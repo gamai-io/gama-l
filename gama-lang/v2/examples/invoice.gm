@@ -5,6 +5,6 @@ let n = sarajevo | count
 print n
 
 let total = 117.00
-prove invoice = { invoice: "MOCK-2026-001", count: n, total: total }
+prove invoice = {invoice: "MOCK-2026-001", count: n, total: total}
 print invoice
 verify invoice

@@ -1772,6 +1772,12 @@ BUILTINS = {
     "sql_write": ({"sql.write"}, "Bool"),
     "mail": ({"mail"}, "Bool"),
     "round": (set(), "Decimal"),
+    "read_file": ({"fs.read"}, "Text"),
+    "write_file": ({"fs.write"}, "Bool"),
+    "date_add": (set(), "Text"),
+    "http_json": ({"net.fetch"}, "Json"),
+    "json_parse": (set(), "Json"),
+    "parse_currency": (set(), "Decimal"),
     "Ok": (set(), "Result"),
     "Err": (set(), "Result"),
     # Result helpers
@@ -5764,6 +5770,17 @@ class Interpreter:
             raise GamaRuntimeError("capability missing: %s (grant %s)" % (capability, capability),
                                    line, col)
 
+    def _fs_root(self) -> pathlib.Path:
+        root = os.environ.get("GAMA_L_FS_ROOT") or os.getcwd()
+        return pathlib.Path(root).resolve()
+
+    def _fs_path(self, raw, line, col) -> pathlib.Path:
+        root = self._fs_root()
+        candidate = (root / str(raw)).resolve() if not os.path.isabs(str(raw)) else pathlib.Path(str(raw)).resolve()
+        if root != candidate and root not in candidate.parents:
+            raise GamaRuntimeError("fs: %r is outside GAMA_L_FS_ROOT" % raw, line, col)
+        return candidate
+
     def _model_text(self, prompt: str, kind: str, model: str | None = None):
         """Call the model, or serve the recorded answer when an audit bundle is being replayed."""
         store_path = os.environ.get("GAMA_L_REPLAY_STORE")
@@ -6574,6 +6591,77 @@ class Interpreter:
                     return answer
                 except Exception as ex:
                     raise GamaRuntimeError("ask failed: %s" % ex, e.line, e.col) from None
+            if e.name == "read_file":
+                self._require_cap("fs.read", e.line, e.col)
+                path = self._fs_path(self.expr(e.args[0], env, row), e.line, e.col)
+                try:
+                    text = path.read_text(encoding="utf-8")
+                except OSError as exc:
+                    raise GamaRuntimeError("read_file: %s" % exc, e.line, e.col) from None
+                self.trace_event("fs_read", path=path.name, bytes=len(text))
+                return text
+            if e.name == "write_file":
+                self._require_cap("fs.write", e.line, e.col)
+                path = self._fs_path(self.expr(e.args[0], env, row), e.line, e.col)
+                text = str(self.expr(e.args[1], env, row))
+                try:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(text, encoding="utf-8")
+                except OSError as exc:
+                    raise GamaRuntimeError("write_file: %s" % exc, e.line, e.col) from None
+                self.trace_event("fs_write", path=str(path.name), bytes=len(text))
+                return True
+            if e.name == "date_add":
+                base = str(self.expr(e.args[0], env, row))
+                days = int(self.expr(e.args[1], env, row))
+                try:
+                    import datetime as _dt
+                    start = _dt.date.fromisoformat(base[:10])
+                    return (start + _dt.timedelta(days=days)).isoformat()
+                except ValueError as exc:
+                    raise GamaRuntimeError("date_add: %s" % exc, e.line, e.col) from None
+            if e.name == "parse_currency":
+                raw = str(self.expr(e.args[0], env, row)).strip()
+                cleaned = raw.replace(" ", "").replace("\u00a0", "")
+                if "," in cleaned and "." in cleaned:
+                    if cleaned.rfind(",") > cleaned.rfind("."):
+                        cleaned = cleaned.replace(".", "").replace(",", ".")
+                    else:
+                        cleaned = cleaned.replace(",", "")
+                elif "," in cleaned:
+                    cleaned = cleaned.replace(",", ".")
+                try:
+                    return Decimal(cleaned)
+                except Exception:
+                    raise GamaRuntimeError("parse_currency: %r is not a number" % raw, e.line, e.col) from None
+            if e.name == "json_parse":
+                raw = str(self.expr(e.args[0], env, row))
+                try:
+                    return json.loads(raw)
+                except ValueError as exc:
+                    raise GamaRuntimeError("json_parse: %s" % exc, e.line, e.col) from None
+            if e.name == "http_json":
+                self._require_cap("net.fetch", e.line, e.col)
+                url = str(self.expr(e.args[0], env, row)).strip()
+                extra_headers = {}
+                if len(e.args) > 1:
+                    raw_headers = self.expr(e.args[1], env, row)
+                    if isinstance(raw_headers, dict):
+                        extra_headers = {str(k): str(v) for k, v in raw_headers.items()}
+                if not url.startswith("https://") and os.environ.get("GAMA_L_ALLOW_HTTP") != "1":
+                    raise GamaRuntimeError("http_json: https:// only (GAMA_L_ALLOW_HTTP=1 for a local one)",
+                                           e.line, e.col)
+                try:
+                    request = urllib.request.Request(
+                        url, headers=dict({"User-Agent": "gama-l/2.9"}, **extra_headers))
+                    with _NO_REDIRECT_OPENER.open(request, timeout=30) as response:
+                        body = response.read(1 << 20).decode("utf-8", "replace")
+                    parsed = json.loads(body)
+                except Exception as exc:                      # noqa: BLE001
+                    raise GamaRuntimeError("http_json: %s" % exc, e.line, e.col) from None
+                self.trace_event("net_fetch", host=url.split("/")[2] if "//" in url else url,
+                                 bytes=len(body))
+                return parsed
             if e.name == "remember": self.memory[str(self.expr(e.args[0], env, row))] = self.expr(e.args[1], env, row); return True
             if e.name == "recall": return self.memory.get(str(self.expr(e.args[0], env, row)))
             if e.name == "wait_user":
@@ -7274,7 +7362,8 @@ def schema_main(argv=None) -> int:
            "keywords": sorted(KEYWORDS), "builtins": builtins,
            "effects": sorted({e for effects, _t in BUILTINS.values() for e in effects} |
                              {"proof.read", "proof.write", "sql.read", "sql.write",
-                              "model", "hitl", "mail", "memory.read", "memory.write"}),
+                              "model", "hitl", "mail", "memory.read", "memory.write",
+                              "fs.read", "fs.write", "net.fetch"}),
            "syntax": {
                "program": "statements; `prove name = value` writes a receipt",
                "types": ["Int", "Decimal", "Text", "Bool", "Null", "Any", "List", "Table",
@@ -7308,6 +7397,86 @@ def schema_main(argv=None) -> int:
     return 0
 
 
+def repl_main(argv=None) -> int:
+    """`gama-l repl` — an interactive session that keeps its state.
+
+    Each complete statement (or block) is executed as it arrives; a bare expression prints its
+    value. The REPL is deliberately not the static checker: a chunk may refer to names defined in
+    an earlier chunk, so type errors surface at run time, with the same messages the checker uses.
+    """
+    import argparse as _ap
+    ap = _ap.ArgumentParser(prog="gama-l repl", description="Interactive GAMA-L session.")
+    ap.add_argument("--load", default=None, help="run a file before the prompt")
+    a = ap.parse_args(argv or [])
+
+    it = Interpreter(interactive=True)
+    if a.load:
+        src = pathlib.Path(a.load).read_text(encoding="utf-8")
+        it.run(parse(src))
+        for line in it.out:
+            print(line)
+        it.out.clear()
+
+    banner = "GAMA-L %s repl · :help for commands" % _version()
+    if sys.stdin.isatty():
+        print(banner)
+
+    buffer: list[str] = []
+
+    def run_chunk(text: str) -> None:
+        try:
+            stmts = parse(text)
+        except GamaError as exc:
+            print("%s: %s" % (type(exc).__name__, exc), file=sys.stderr)
+            return
+        for stmt in stmts:
+            try:
+                if isinstance(stmt, ExprStmt):
+                    value = it.expr(stmt.expr, it.env)
+                    if value is not None:
+                        print(it.render(value))
+                else:
+                    it.stmt(stmt, it.env)
+            except GamaError as exc:
+                print("%s: %s" % (type(exc).__name__, exc), file=sys.stderr)
+            except (ZeroDivisionError, ValueError, TypeError, IndexError) as exc:
+                print("%s: %s" % (type(exc).__name__, exc), file=sys.stderr)
+        while it.out:
+            print(it.out.pop(0))
+
+    for raw in sys.stdin:
+        line = raw.rstrip("\n")
+        if line.strip() in (":q", ":quit", ":exit"):
+            break
+        if line.strip() == ":help":
+            print("  :help  :quit  :reset  :load FILE   or type GAMA-L code")
+            continue
+        if line.strip() == ":reset":
+            it = Interpreter(interactive=True)
+            print("  state cleared")
+            continue
+        if line.strip().startswith(":load "):
+            target = line.strip().split(None, 1)[1]
+            try:
+                it.run(parse(pathlib.Path(target).read_text(encoding="utf-8")))
+                while it.out:
+                    print(it.out.pop(0))
+            except (OSError, GamaError) as exc:
+                print("%s: %s" % (type(exc).__name__, exc), file=sys.stderr)
+            continue
+        if not line.strip():
+            continue
+        buffer.append(line)
+        text = "\n".join(buffer)
+        if _brace_delta(text) > 0 or text.rstrip().endswith(("=", "->", "|")):
+            continue
+        run_chunk(text)
+        buffer.clear()
+    if buffer:
+        run_chunk("\n".join(buffer))
+    return 0
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in ("--version", "-V", "version"):
@@ -7325,6 +7494,8 @@ def main(argv=None):
         return play(argv[1:])
     if argv and argv[0] == "replay":
         return replay(argv[1:])
+    if argv and argv[0] == "repl":
+        return repl_main(argv[1:])
     if argv and argv[0] == "bundle":
         import gama_bundle
         return gama_bundle.main(argv[1:])
@@ -7393,7 +7564,7 @@ def main(argv=None):
                 "gama-l schema [FILE] (surface as JSON), gama-l new --schema spec.json "
                 "(typed skeleton), gama-l receipt verify|countersign|wrap, gama-l route, "
                 "gama-l play, gama-l replay, gama-l ask"))
-    ap.add_argument("cmd", choices=["run", "check", "fmt", "test", "lsp", "doctor", "examples", "play", "replay", "ask", "serve", "guide", "bundle"], nargs="?", default="run")
+    ap.add_argument("cmd", choices=["run", "check", "fmt", "test", "lsp", "doctor", "examples", "play", "replay", "ask", "serve", "guide", "bundle", "repl"], nargs="?", default="run")
     ap.add_argument("file", nargs="?")
     ap.add_argument("--interactive", action="store_true")
     ap.add_argument("--check", action="store_true",

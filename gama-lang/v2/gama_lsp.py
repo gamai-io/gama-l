@@ -6457,6 +6457,14 @@ def semantic_tokens(uri: str, text: str):
     return {"data": data}
 
 
+def _server_version() -> str:
+    try:
+        from importlib.metadata import version
+        return version("gama-l")
+    except Exception:
+        return "dev"
+
+
 def main():
     docs: dict[str, str] = {}
     while True:
@@ -6506,7 +6514,7 @@ def main():
                         "full": True,
                     },
                 },
-                "serverInfo": {"name": "gama-lsp", "version": "2.0-core"},
+                "serverInfo": {"name": "gama-lsp", "version": _server_version()},
             }})
         elif method == "initialized":
             pass
