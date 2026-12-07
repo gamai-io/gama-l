@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.9.0 — 2026-12-07
+
+Model calls now carry a provenance level, and the bundle never reports more than it can prove:
+
+- **`provider-signed`** — an Ed25519 attestation over `{model_id, prompt_sha256, response_sha256,
+  nonce, issued_at}` verifies against the key in the record; `verify --provider-key` pins which key.
+- **`replayed-from-weights`** — the record carries model id, weights hash, seed and sampler: a
+  possibility to re-run, not evidence that anyone did.
+- **`unattested`** — the default, stated plainly.
+- `gama-l bundle verify --require-signed` fails unless every call is provider-signed, and
+  `--provider-key` fails unless the signing key is the one you pinned.
+- The runtime records a provider attestation when the endpoint returns one (Phala-style receipts,
+  Tinfoil-style quotes are carried as opaque data), and `_entry` keeps those fields beside the four
+  replay hashes.
+
+
 ## 2.8.0 — 2026-12-07
 
 - **`gama-l bundle seal FILE --key SEED`** signs the manifest hash with Ed25519 (pure Python, the

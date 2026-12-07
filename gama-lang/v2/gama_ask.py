@@ -89,6 +89,10 @@ def ask(prompt: str, url: str | None = None, model: str | None = None, timeout: 
         answer = payload["choices"][0]["message"]["content"]
     except Exception:
         raise AskError("unexpected response shape: %s" % json.dumps(payload)[:200]) from None
-    return {"model": payload.get("model") or chosen,
-            "prompt_hash": hashlib.sha256(prompt.encode()).hexdigest(),
-            "answer": answer, "ok": True}
+    result = {"model": payload.get("model") or chosen,
+              "prompt_hash": hashlib.sha256(prompt.encode()).hexdigest(),
+              "answer": answer, "ok": True}
+    attestation = payload.get("attestation")
+    if isinstance(attestation, dict):
+        result["attestation"] = attestation
+    return result

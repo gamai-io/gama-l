@@ -172,7 +172,8 @@ def diff(a_path: str, b_path: str) -> dict:
             "manifest_equal": a.get("manifest_sha256") == b.get("manifest_sha256")}
 
 
-def verify(path: str, rerun: bool = False, pubkey: str | None = None) -> dict:
+def verify(path: str, rerun: bool = False, pubkey: str | None = None,
+           require_signed: bool = False, provider_key: str | None = None) -> dict:
     try:
         bundle = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
@@ -231,6 +232,26 @@ def verify(path: str, rerun: bool = False, pubkey: str | None = None) -> dict:
             errors.append("seal_unreadable")
 
     calls = bundle.get("calls") or []
+    import base64
+    import gama_attest
+    levels = {}
+    for call in calls:
+        state = gama_attest.check(call)
+        levels[state["level"]] = levels.get(state["level"], 0) + 1
+        if state["level"] == "provider-signed" and not state["ok"]:
+            errors.append("attestation")
+        if provider_key and state["level"] == "provider-signed":
+            pinned = Path(provider_key).read_bytes()
+            pinned = pinned if len(pinned) == 32 else (
+                bytes.fromhex(pinned.decode("utf-8", "ignore").strip())
+                if len(pinned) == 64 else base64.b64decode(pinned))
+            carried = (call.get("attestation") or {}).get("public_key") or ""
+            try:
+                carried_bytes = base64.b64decode(carried)
+            except Exception:
+                carried_bytes = b""
+            if carried_bytes != pinned:
+                errors.append("provider_key")
     call_hashes = {c.get("prompt_sha256"): c.get("response_sha256") for c in calls}
     for call in calls:
         if sha(str(call.get("response", ""))) != call.get("response_sha256"):
@@ -244,11 +265,16 @@ def verify(path: str, rerun: bool = False, pubkey: str | None = None) -> dict:
                     errors.append("trace_call")
 
     result = {"ok": not errors, "errors": sorted(set(errors)),
+              "attestation": levels,
               "source_sha256": source.get("sha256"),
               "receipts": len(receipts), "calls": len(calls),
               "trace_events": len(bundle.get("trace") or []),
               "interpreter": bundle.get("interpreter")}
 
+    if require_signed and (levels.get("unattested") or levels.get("replayed-from-weights")):
+        errors.append("not_provider_signed")
+        result["ok"] = False
+        result["errors"] = sorted(set(errors))
     if rerun and not errors:
         result["rerun"] = _rerun(bundle)
         if not result["rerun"].get("ok"):
@@ -307,6 +333,10 @@ def main(argv=None) -> int:
     verify_p.add_argument("path")
     verify_p.add_argument("--rerun", action="store_true")
     verify_p.add_argument("--pubkey", default=None)
+    verify_p.add_argument("--provider-key", default=None,
+                          help="pin the provider key (raw, hex or base64); an unpinned signature is not enough")
+    verify_p.add_argument("--require-signed", action="store_true",
+                          help="fail unless every model call carries a verified provider signature")
     verify_p.add_argument("--json", action="store_true")
     a = ap.parse_args(argv or [])
 
@@ -329,7 +359,8 @@ def main(argv=None) -> int:
         print(json.dumps(outcome, ensure_ascii=False))
         return 0 if outcome["same"] else 1
 
-    result = verify(a.path, rerun=a.rerun, pubkey=a.pubkey)
+    result = verify(a.path, rerun=a.rerun, pubkey=a.pubkey,
+                    require_signed=a.require_signed, provider_key=a.provider_key)
     if a.json or True:
         print(json.dumps(result, ensure_ascii=False))
     return 0 if result["ok"] else 1

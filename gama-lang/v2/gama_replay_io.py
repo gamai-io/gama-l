@@ -91,8 +91,15 @@ def _entry(value) -> dict:
         raise ReplayIntegrityError("entry response must be a string, got %s"
                                    % type(response).__name__)
     stored = _checked_hash(value.get("response_sha256"), "response_sha256")
-    return {"kind": kind, "prompt_sha256": prompt,
-            "response_sha256": stored, "response": response}
+    normal = {"kind": kind, "prompt_sha256": prompt,
+              "response_sha256": stored, "response": response}
+    # Provenance travels beside the four required fields: a provider signature, the model that
+    # answered, or the weights/seed/sampler needed to re-run it. Unknown keys are dropped.
+    for extra in ("model", "model_id", "weights_sha256", "seed", "sampler",
+                  "attestation", "origin"):
+        if extra in value and value[extra] is not None:
+            normal[extra] = value[extra]
+    return normal
 
 
 def _verify(entry: dict, wanted_prompt: str | None = None) -> None:
@@ -227,13 +234,21 @@ def ask_replayable(prompt: str, model: str | None = None, store: Store | None = 
         if entry is None:
             raise ReplayMiss(digest, "ask")
         _verify(entry, digest)
-        return {"model": model if model is not None else entry.get("model"),
-                "prompt_hash": digest, "answer": entry["response"],
-                "ok": True, "replayed": True}
+        replayed = {"model": model if model is not None else entry.get("model"),
+                    "prompt_hash": digest, "answer": entry["response"],
+                    "ok": True, "replayed": True}
+        if isinstance(entry.get("attestation"), dict):
+            replayed["attestation"] = entry["attestation"]
+        return replayed
 
     result = gama_ask.ask(prompt, model=model)
     answer = result.get("answer")
     if result.get("ok") and isinstance(answer, str) and store is not None:
-        store.record({"kind": "ask", "prompt_sha256": digest,
-                      "response_sha256": response_sha256(answer), "response": answer})
+        entry = {"kind": "ask", "prompt_sha256": digest,
+                 "response_sha256": response_sha256(answer), "response": answer}
+        if result.get("model"):
+            entry["model"] = result["model"]
+        if isinstance(result.get("attestation"), dict):
+            entry["attestation"] = result["attestation"]
+        store.record(entry)
     return result

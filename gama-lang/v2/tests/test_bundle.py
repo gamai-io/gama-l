@@ -152,5 +152,48 @@ class BundleTests(unittest.TestCase):
             self.assertEqual(differs.returncode, 1)
             self.assertIn(json.loads(differs.stdout)["first_divergence"], ("source", "receipts"))
 
+    def test_a_provider_attestation_is_graded_and_can_be_pinned(self):
+        import base64
+        import datetime
+        import gama_attest as A
+        import gama_receipt as R
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out, _ = self._bundle(tmp)
+            bundle = json.loads(out.read_text())
+            call = bundle["calls"][0]
+            seed = os.urandom(32)
+            public = R.ed25519_public_key(seed)
+            claim = {"scheme": "ed25519-provider", "model_id": "stub",
+                     "prompt_sha256": call["prompt_sha256"],
+                     "response_sha256": call["response_sha256"],
+                     "nonce": os.urandom(32).hex(),
+                     "issued_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
+            call["attestation"] = dict(claim,
+                                       signature=base64.b64encode(
+                                           R.ed25519_sign(seed, A.canonical_claim(claim))).decode(),
+                                       public_key=base64.b64encode(public).decode())
+            bundle.pop("manifest_sha256")
+            bundle["manifest_sha256"] = __import__("hashlib").sha256(
+                __import__("gama_bundle").canon(bundle).encode()).hexdigest()
+            out.write_text(json.dumps(bundle))
+
+            env = dict(os.environ, PYTHONPATH=str(ROOT))
+            plain = self._cli(["bundle", "verify", str(out)], env)
+            self.assertEqual(plain.returncode, 0, plain.stdout)
+            self.assertEqual(json.loads(plain.stdout)["attestation"], {"provider-signed": 1})
+
+            pinned = Path(tmp) / "provider.pub"
+            pinned.write_bytes(public)
+            good = self._cli(["bundle", "verify", str(out), "--require-signed",
+                              "--provider-key", str(pinned)], env)
+            self.assertEqual(good.returncode, 0, good.stdout)
+
+            wrong = Path(tmp) / "other.pub"
+            wrong.write_bytes(R.ed25519_public_key(os.urandom(32)))
+            bad = self._cli(["bundle", "verify", str(out), "--provider-key", str(wrong)], env)
+            self.assertEqual(bad.returncode, 1)
+            self.assertIn("provider_key", bad.stdout)
+
 if __name__ == "__main__":
     unittest.main()
