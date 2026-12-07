@@ -32,6 +32,9 @@ decision, executes once, and emits a receipt that anyone can check offline.
   whose tool calls pass a decision gate before they run. The gate needs `gama-decision`; without it
   the loop refuses rather than bypasses. Nothing here adds a required dependency
 
+The whole product in about a minute, with no model and no network: `bash docs/demo.sh`
+(transcript: `docs/demo-all.png` in the repository).
+
 ```bash
 python3 -m venv .venv && . .venv/bin/activate    # Ubuntu/Debian refuse a system-wide pip
 pip install gama-l

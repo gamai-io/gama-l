@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.13.2 — 2026-12-07
+
+- Documentation only: the PyPI page now points at `docs/demo.sh` and its transcript as well.
+
+
 ## 2.13.1 — 2026-12-07
 
 - `docs/demo.sh`: the whole product in about a minute, offline — test, debugger, receipt, tamper,
