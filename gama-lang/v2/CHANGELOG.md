@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.6.0 — 2026-12-07
+
+- **Signed authority with a scope** (`gama_authority`): `receipt delegate --key SEED --subject NAME
+  --max-amount 500 --currency BAM --tools pay,lookup --expires 2027-01-31` emits a signed record
+  (`gama-l.authority/1`, Ed25519, key id derived from the key). `receipt check-delegation FILE
+  [--parent FILE] [--pubkey FILE]` verifies the signature, the expiry, an optional pinned signer,
+  and — against a parent — that the child never widens it: `amount_widened`, `tools_widened`,
+  `expiry_extended`, `currency_changed`. A delegation may narrow, never widen.
+
+
 ## 3.5.0 — 2026-12-07
 
 - **`gama-l receipt qr LEDGER --key SEED`** emits a base64 TLV blob (head, count, key id, Ed25519

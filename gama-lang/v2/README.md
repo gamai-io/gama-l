@@ -13,12 +13,20 @@ decision, executes once, and emits a receipt that anyone can check offline.
   redirects, optional headers); fs and network are capability-gated and each read/write/fetch is a
   trace event
 - a **core subset** of `SPEC_2.0.md`; what is missing is listed in `CONFORMANCE.md`
-- receipts are a hash chain plus an optional HMAC. They are **not** public-key signatures and not
-  a proof of correctness
+- receipts are a hash chain, optionally HMAC-signed or Ed25519-signed. They prove the bytes were not
+  altered after writing; they do **not** prove the arithmetic or the decision were right
 - **public-key receipts**: with a key present (`gama-l receipt keygen .gama/receipt.key`) every
   `prove` is signed with Ed25519 over the same bytes the hash covers; `receipt verify` checks it and
   `GAMA_L_PROOF_PUBKEY` pins the signer. Without a key the ledger stays HMAC or unsigned, exactly as
   before
+- **a ledger you can audit as a book**: `receipt anchor` writes `{head, count, at}`, `receipt audit
+  --anchor` reports `head_changed` / `truncated` when a ledger is shortened, `receipt cosign --role
+  approver` adds a second signature over the same hash (`verify --require-signers N` demands N
+  distinct keys), and `receipt qr` emits a 272-character TLV blob (head, count, key id, signature)
+  that a scanner checks offline. `canon` / `doc_digest` give the named canonical form `gama-l.jcs1`
+- **signed authority with a scope**: `receipt delegate --max-amount 500 --tools pay --expires
+  2027-01-31` signs a delegation; `receipt check-delegation --parent` refuses a child that widens
+  the amount, adds a tool, or extends the expiry (`amount_widened`, `tools_widened`, `expiry_extended`)
 - **contracts on functions**: `requires` and `ensures` clauses are checked at call time; a violated
   clause stops the call with the function's name. `check` also rejects a malformed clause
   (`E_CONTRACT`: not boolean, or `result` used in `requires`). They are runtime contracts, not proofs

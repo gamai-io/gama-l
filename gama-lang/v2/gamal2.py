@@ -7287,6 +7287,18 @@ def receipt_main(argv=None) -> int:
     co.add_argument("path")
     co.add_argument("--key", required=True, help="32-byte seed file")
     co.add_argument("--role", default="approver")
+    dg = sub.add_parser("delegate", help="sign a scoped authority (max amount, tools, expiry)")
+    dg.add_argument("--key", required=True)
+    dg.add_argument("--subject", required=True)
+    dg.add_argument("--max-amount", required=True)
+    dg.add_argument("--currency", default="BAM")
+    dg.add_argument("--tools", default="", help="comma-separated tool names")
+    dg.add_argument("--expires", required=True, help="YYYY-MM-DD")
+    dg.add_argument("--out", default=None)
+    cd_ = sub.add_parser("check-delegation", help="verify a delegation, optionally against a parent")
+    cd_.add_argument("path")
+    cd_.add_argument("--parent", default=None)
+    cd_.add_argument("--pubkey", default=None)
     qr = sub.add_parser("qr", help="emit a signed TLV blob for a QR code (head + count)")
     qr.add_argument("path")
     qr.add_argument("--key", required=True, help="32-byte seed file")
@@ -7326,6 +7338,47 @@ def receipt_main(argv=None) -> int:
                 fh.write(text + "\n")
         print(text)
         return 0
+
+    if a.action == "delegate":
+        import gama_authority
+        raw = pathlib.Path(a.key).read_bytes()
+        seed = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
+        tools = [t.strip() for t in a.tools.split(",") if t.strip()]
+        record = gama_authority.create(seed, a.subject,
+                                       {"max_amount": a.max_amount, "currency": a.currency,
+                                        "tools": tools, "expires_at": a.expires},
+                                       )
+        text = json.dumps(record, ensure_ascii=False, indent=1)
+        if a.out:
+            with open(a.out, "w", encoding="utf-8") as fh:
+                fh.write(text + "\n")
+        print(text)
+        return 0
+
+    if a.action == "check-delegation":
+        import gama_authority
+        try:
+            record = json.loads(pathlib.Path(a.path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print("check-delegation: %s" % exc, file=sys.stderr)
+            return 2
+        key = None
+        if a.pubkey:
+            raw = pathlib.Path(a.pubkey).read_bytes()
+            key = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
+        result = gama_authority.verify(record, key)
+        if a.parent:
+            try:
+                parent = json.loads(pathlib.Path(a.parent).read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                print("check-delegation: parent: %s" % exc, file=sys.stderr)
+                return 2
+            result["narrows"] = gama_authority.narrows(record, parent)
+            if not result["narrows"]["ok"]:
+                result["ok"] = False
+                result["problems"] = result["problems"] + result["narrows"]["problems"]
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["ok"] else 1
 
     if a.action == "qr":
         import base64 as _b64
