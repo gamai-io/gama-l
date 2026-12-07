@@ -222,7 +222,7 @@ class TableType(str):
 
 # ------------------------------------------------------------------ lexer
 KEYWORDS = {"let", "fn", "if", "else", "return", "true", "false", "null",
-            "prove", "verify", "print", "effects", "filter", "select", "sum",
+            "prove", "verify", "print", "effects", "filter", "select", "sum", "spawn", "await", "infer", "budget", "grant", "revoke", "tool",
             "limit", "count", "map", "in", "import", "make", "use", "wait",
             "for", "while", "break", "continue", "match", "enum"}
 
@@ -334,7 +334,7 @@ class Assign: name: str; expr: Any; line: int; col: int
 @dataclass
 class Param: name: str; type_name: str; default: Any = None
 @dataclass
-class Fn: name: str; params: list; ret: str | None; effects: set | None; body: list; line: int; col: int; type_params: list = field(default_factory=list); exported: bool = False; type_param_bounds: dict = field(default_factory=dict); export_name: str | None = None
+class Fn: name: str; params: list; ret: str | None; effects: set | None; body: list; line: int; col: int; type_params: list = field(default_factory=list); exported: bool = False; is_tool: bool = False; type_param_bounds: dict = field(default_factory=dict); export_name: str | None = None
 @dataclass
 class Lambda: params: list; ret: str | None; effects: set | None; body: list; line: int; col: int; type_params: list = field(default_factory=list)
 @dataclass
@@ -390,6 +390,32 @@ class If: cond: Any; then: list; other: list | None; line: int; col: int
 @dataclass
 class Return: expr: Any; line: int; col: int
 @dataclass
+class Grant: name: Any; line: int; col: int
+@dataclass
+class Revoke: name: Any; line: int; col: int
+@dataclass
+class BudgetStmt: amount: Any; line: int; col: int
+
+
+class CallBudget:
+    """One counter shared by the run and every spawned child; thread-safe."""
+
+    def __init__(self, calls: int):
+        import threading
+        self.left = int(calls)
+        self._lock = threading.Lock()
+
+    def take(self) -> bool:
+        with self._lock:
+            if self.left <= 0:
+                return False
+            self.left -= 1
+            return True
+
+    def remaining(self) -> int:
+        with self._lock:
+            return self.left
+@dataclass
 class Prove: name: str; expr: Any; line: int; col: int
 @dataclass
 class Verify: expr: Any; line: int; col: int
@@ -404,6 +430,12 @@ class RecordLit: name: str; fields: list; line: int; col: int
 @dataclass
 class RecordUpdate: base: Any; fields: list; line: int; col: int
 
+@dataclass
+class Infer: type_name: str; prompt: Any; line: int; col: int
+@dataclass
+class Spawn: expr: Any; line: int; col: int
+@dataclass
+class Await: expr: Any; line: int; col: int
 @dataclass
 class Print: expr: Any; line: int; col: int
 @dataclass
@@ -641,6 +673,7 @@ class Parser:
             if self.at("OP", ":"): self.take(); tn = self.type_ref()
             self.expect("OP", "="); self.skip_nl(); return Let(name, tn, self.expr(), x.line, x.col)
         if x.kind == "KW" and x.val in ("fn", "make"): return self.fn()
+        if x.kind == "KW" and x.val == "tool": return self.fn(is_tool=True)
         if x.kind == "KW" and x.val == "match": return self.match_stmt()
         if x.kind == "KW" and x.val == "if": return self.if_stmt()
         if x.kind == "KW" and x.val == "return":
@@ -654,6 +687,15 @@ class Parser:
             else:
                 raise GamaError("prove expects '=' or '{'", x.line, x.col)
             return Prove(name, expr, x.line, x.col)
+        if x.kind == "KW" and x.val == "grant":
+            self.take()
+            return Grant(self.expr(), x.line, x.col)
+        if x.kind == "KW" and x.val == "revoke":
+            self.take()
+            return Revoke(self.expr(), x.line, x.col)
+        if x.kind == "KW" and x.val == "budget":
+            self.take()
+            return BudgetStmt(self.expr(), x.line, x.col)
         if x.kind == "KW" and x.val == "verify":
             self.take(); return Verify(self.expr(), x.line, x.col)
         if x.kind == "KW" and x.val == "print":
@@ -838,7 +880,7 @@ class Parser:
         end = self.t[self.i - 1]
         return Method(name, params, ret, effects, body, x.line, x.col,
                       end.line, end.col)
-    def fn(self):
+    def fn(self, is_tool: bool = False):
         x = self.take(); name = self.expect("IDENT").val
         type_params, type_param_bounds = self.type_params(allow_bounds=True)
         self.expect("OP", "("); self.skip_nl()
@@ -871,7 +913,7 @@ class Parser:
                     alias_tok.line, alias_tok.col)
             export_name = alias_tok.val
         return Fn(name, params, ret, effects, self.block(), x.line, x.col,
-                  type_params, type_param_bounds=type_param_bounds,
+                  type_params, is_tool=is_tool, type_param_bounds=type_param_bounds,
                   export_name=export_name)
     def type_params(self, allow_bounds: bool = False):
         """Optional ``<T>`` / ``<A, B>`` after a function name.
@@ -1240,7 +1282,18 @@ class Parser:
             self.expect("OP", ")")
             return RecordPattern(name, items, tok.line, tok.col)
         return name
-    def expr(self): return self.pipe()
+    def expr(self):
+        if self.at("KW", "infer"):
+            t = self.take()
+            if not self.at("IDENT"):
+                raise GamaError("infer: expected a record name, e.g. infer Ticket \"...\"", t.line, t.col)
+            name_tok = self.take()
+            return Infer(name_tok.val, self.expr(), t.line, t.col)
+        if self.at("KW", "spawn"):
+            t = self.take(); return Spawn(self.expr(), t.line, t.col)
+        if self.at("KW", "await"):
+            t = self.take(); return Await(self.expr(), t.line, t.col)
+        return self.pipe()
     def pipe(self):
         left = self.binary(0); stages = []
         while True:
@@ -1674,6 +1727,13 @@ def _arm_guard(arm):
 BUILTINS = {
     "sql": ({"sql.read"}, "Table"),
     "ask": ({"ask"}, "Text"),
+    "ask_json": ({"ask"}, "Json"),
+    "trace_digest": (set(), "Text"),
+    "trace_len": (set(), "Int"),
+    "calls_left": (set(), "Int"),
+    "capabilities": (set(), "List"),
+    "tools": (set(), "List"),
+    "agent": ({"ask"}, "Json"),
     "remember": ({"memory.write"}, "Bool"),
     "recall": ({"memory.read"}, "Any"),
     "wait_user": ({"hitl"}, "Bool"),
@@ -2747,9 +2807,13 @@ class Checker:
         if isinstance(s, Print):
             out.add("io.print")
             self._collect_expr_effects(s.expr, env, out)
+        elif isinstance(s, BudgetStmt):
+            self._collect_expr_effects(s.amount, env, out)
         elif isinstance(s, Prove):
             out.add("proof.write")
             self._collect_expr_effects(s.expr, env, out)
+        elif isinstance(s, (Spawn, Await)):
+            self.expr(s.expr, env, row)
         elif isinstance(s, Verify):
             out.add("proof.read")
             self._collect_expr_effects(s.expr, env, out)
@@ -3392,6 +3456,18 @@ class Checker:
         elif isinstance(s, Prove):
             self.expr(s.expr); self.effects.add("proof.write")
             self.set(s.name, "Json")
+        elif isinstance(s, Infer):
+            if s.type_name not in self.records:
+                raise GamaTypeError("infer: unknown record %s" % s.type_name, s.line, s.col)
+            self.expr(s.prompt)
+        elif isinstance(s, (Grant, Revoke)):
+            pass
+        elif isinstance(s, BudgetStmt):
+            t = self.expr(s.amount)
+            if t not in ("Int", "Any"):
+                raise GamaTypeError("budget expects an Int", s.line, s.col)
+        elif isinstance(s, (Spawn, Await)):
+            self.expr(s.expr)
         elif isinstance(s, Verify):
             try:
                 self.expr(s.expr)
@@ -4119,6 +4195,11 @@ class Checker:
                 if e.name in row: return "Any"
                 raise GamaTypeError(f"unknown column {e.name!r}", e.line, e.col)
             raise GamaTypeError(f"unknown variable {e.name}", e.line, e.col)
+        if isinstance(e, Infer):
+            if e.type_name not in self.records:
+                raise GamaTypeError("infer: unknown record %s" % e.type_name, e.line, e.col)
+            self.expr(e.prompt, row)
+            return e.type_name
         if isinstance(e, Unary):
             t = self.expr(e.right, row)
             if e.op == "!" and t != "Bool": raise GamaTypeError("! expects Bool", e.line, e.col)
@@ -4910,6 +4991,15 @@ DEMO_ROWS = [
     {"konto": "2112000", "naziv": "PRIMJER DOO", "mjesto": "Sarajevo", "neto": Decimal("250.00")},
 ]
 
+def _route_model(kind):
+    """Read GAMA_L_ROUTE; None means "no policy", not "no model"."""
+    try:
+        import gama_route
+        return gama_route.model_for(kind)
+    except Exception:
+        return None
+
+
 def _dotted_name(node):
     """Rebuild `a.b.c` from the AST, or None when the expression is not a plain name path."""
     parts = []
@@ -5022,6 +5112,14 @@ class Interpreter:
         self.env = Env(); self.funcs = {}; self.records = {}; self.record_env = {}; self.enums = {}; self.out = []; self.memory = {}
         self.proofs = {}; self.proof_chain = []; self.prev_proof = "GENESIS"; self.interactive = interactive
         self.verify_failures = 0
+        self.trace = []
+        self.trace_file = os.environ.get("GAMA_L_TRACE_FILE") or ""
+        self.budget_state = None
+        self.capabilities = set()
+        self.tool_names = set()
+        self.tools_schema = {}
+        self.spawns = {}
+        self.spawn_seq = 0
         self._ledger_records = []; self._ledger_problems = []
         self.last_ask = None
         self.call_depth = 0
@@ -5241,7 +5339,23 @@ class Interpreter:
             for s in stmts: self.stmt(s, self.env)
         except PropagateSignal:
             raise GamaRuntimeError("? outside function") from None
+        self._drain_spawns()
         return self
+
+    def _drain_spawns(self):
+        """Join every spawn that was never awaited and merge its trace, in spawn order.
+
+        Without this, a fire-and-forget spawn loses its events and the trace depends on
+        whether the run happened to finish first.
+        """
+        for index in sorted(self.spawns):
+            head = self.spawns[index]
+            if head.get("merged"):
+                continue
+            head["thread"].join()
+            for event in head["box"].get("trace") or []:
+                self._trace_append(event)
+            head["merged"] = True
     def _match_record_value(self, rv, name, bindings, local):
         """Bind one record pattern positionally into ``local``.
 
@@ -5443,7 +5557,16 @@ class Interpreter:
             raise GamaRuntimeError("match: no arm matched", s.line, s.col)
         elif isinstance(s, Break): raise BreakSignal()
         elif isinstance(s, Continue): raise ContinueSignal()
-        elif isinstance(s, Fn): self.funcs[s.name] = (s, env)
+        elif isinstance(s, Fn):
+            self.funcs[s.name] = (s, env)
+            if getattr(s, "is_tool", False):
+                self.tool_names.add(s.name)
+                self.tools_schema[s.name] = {
+                    "name": s.name,
+                    "params": [{"name": p.name, "type": str(p.type_name)} for p in s.params],
+                    "returns": str(s.ret) if s.ret else "Any",
+                    "capability": "tool." + s.name,
+                }
         elif isinstance(s, If):
             if self.truth(self.expr(s.cond, env)):
                 blk = Env(env)
@@ -5474,8 +5597,183 @@ class Interpreter:
             env.set("_verify", _v); self._emit(self.render(_v))
             if not _v.get("ok"):
                 self.verify_failures = getattr(self, "verify_failures", 0) + 1
+        elif isinstance(s, (Grant, Revoke)):
+            name = _dotted_name(s.name)
+            if name is None:
+                raise GamaRuntimeError("grant/revoke expects a name like sql.write", s.line, s.col)
+            if isinstance(s, Grant):
+                self.capabilities.add(name)
+                self.trace_event("grant", capability=name)
+            else:
+                self.capabilities.discard(name)
+                self.trace_event("revoke", capability=name)
+        elif isinstance(s, BudgetStmt):
+            amount = self.expr(s.amount, env)
+            if not isinstance(amount, int) or amount < 0:
+                raise GamaRuntimeError("budget expects a non-negative Int", s.line, s.col)
+            self.budget_state = CallBudget(amount)
         elif isinstance(s, Print): self._emit(self.render(self.expr(s.expr, env)))
         elif isinstance(s, ExprStmt): self.expr(s.expr, env)
+    def _trace_append(self, event):
+        self.trace.append(event)
+        path = self.trace_file
+        if path:
+            try:
+                with open(path, "a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(event, sort_keys=True, ensure_ascii=False) + "\n")
+            except OSError:
+                pass
+
+    def trace_event(self, kind, **fields):
+        """One line per observable step; timings are excluded from the digest."""
+        event = {"kind": kind}
+        event.update(fields)
+        self._trace_append(event)
+        return event
+
+    def trace_digest(self):
+        """sha256 over the trace without timings, so two runs can be compared."""
+        stable = [{k: v for k, v in ev.items() if k != "ms"} for ev in self.trace]
+        return hashlib.sha256(json.dumps(stable, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+    _JSON_KIND = {"Text": "text", "Int": "number", "Decimal": "number", "Bool": "bool",
+                  "List": "list", "Json": "record"}
+
+    def _coerce_arg(self, type_name, value):
+        base = str(type_name).split("<")[0]
+        if base == "Int":
+            return int(value)
+        if base == "Decimal":
+            return Decimal(str(value))
+        if base == "Bool":
+            return bool(value)
+        if base == "Text":
+            return str(value)
+        return value
+
+    def _require_cap(self, capability, line, col):
+        """Enforced only when GAMA_L_REQUIRE_CAPS=1; grant/revoke are recorded either way."""
+        if os.environ.get("GAMA_L_REQUIRE_CAPS") != "1":
+            return
+        if capability not in self.capabilities:
+            raise GamaRuntimeError("capability missing: %s (grant %s)" % (capability, capability),
+                                   line, col)
+
+    def _charge_call(self, line, col):
+        if self.budget_state is None:
+            return
+        if not self.budget_state.take():
+            raise GamaRuntimeError("budget exhausted: no model calls left in this run", line, col)
+
+    def _infer(self, node, env, row):
+        """Typed inference: the record declaration *is* the schema."""
+        fields, ok = _record_all_fields(self.records, node.type_name)
+        if not ok:
+            raise GamaRuntimeError("infer: bad record chain for %s" % node.type_name,
+                                   node.line, node.col)
+        schema = {}
+        for name, ftype in fields:
+            base = str(ftype).split("<")[0]
+            schema[name] = self._JSON_KIND.get(base, "record" if base in self.records else "text")
+        prompt = str(self.expr(node.prompt, env, row))
+        self._require_cap("model", node.line, node.col)
+        self._charge_call(node.line, node.col)
+        _t0 = __import__("time").monotonic()
+        try:
+            from gama_infer import ShapeError, ask_structured
+            value = ask_structured(prompt, schema, model=_route_model("infer"))
+        except ShapeError as ex:
+            raise GamaRuntimeError("infer %s: %s" % (node.type_name, ex), node.line, node.col) from None
+        converted = {}
+        for name, ftype in fields:
+            base = str(ftype).split("<")[0]
+            raw = value.get(name)
+            try:
+                if base == "Int":
+                    converted[name] = int(raw)
+                elif base == "Decimal":
+                    converted[name] = Decimal(str(raw))
+                elif base == "Bool":
+                    converted[name] = bool(raw)
+                elif base == "Text":
+                    converted[name] = str(raw)
+                else:
+                    converted[name] = raw
+            except (TypeError, ValueError) as ex:
+                raise GamaRuntimeError("infer %s: field %s: %s" % (node.type_name, name, ex),
+                                       node.line, node.col) from None
+        self.trace_event("infer", type=node.type_name, schema=schema,
+                         result_sha256=hashlib.sha256(
+                             json.dumps(value, sort_keys=True, default=str).encode()).hexdigest(),
+                         ms=round((__import__("time").monotonic() - _t0) * 1000, 1))
+        return RecordVal(node.type_name, converted)
+
+    def _snapshot(self, env):
+        seen = {}
+        node = env
+        while node is not None:
+            for k, v in node.v.items():
+                seen.setdefault(k, v)
+            node = node.parent
+        return seen
+
+    def _spawn(self, node, env, row, line, col):
+        import threading
+        limit = int(os.environ.get("GAMA_L_MAX_SPAWN") or 8)
+        if self.spawn_seq >= limit:
+            raise GamaRuntimeError("spawn: limit of %d reached (GAMA_L_MAX_SPAWN)" % limit,
+                                   line, col)
+        self.spawn_seq += 1
+        index = self.spawn_seq
+        snapshot = self._snapshot(env)
+        box = {"done": False, "value": None, "error": None, "out": []}
+        started = __import__("time").monotonic()
+
+        def work():
+            child = Interpreter(interactive=False)
+            child.funcs = self.funcs
+            child.records = self.records
+            child.enums = getattr(self, "enums", {})
+            child.memory = dict(self.memory)
+            child.budget_state = self.budget_state
+            child.capabilities = set(self.capabilities)
+            child.env = Env()
+            for key, value in snapshot.items():
+                child.env.set(key, value)
+            child.trace_file = ""          # the parent writes the merged trace
+            try:
+                box["value"] = child.expr(node, child.env)
+                box["out"] = list(child.out)
+                box["trace"] = list(child.trace)
+            except Exception as exc:                      # noqa: BLE001 - re-raised at await
+                box["error"] = exc
+                box["trace"] = list(child.trace)
+
+        thread = threading.Thread(target=work, daemon=True)
+        thread.start()
+        head = {"__spawn__": index, "thread": thread, "box": box, "started": started}
+        self.spawns[index] = head
+        self.trace_event("spawn", index=index)
+        return head
+
+    def _await(self, head, line, col):
+        if not isinstance(head, dict) or "__spawn__" not in head:
+            raise GamaRuntimeError("await: expected a spawn handle", line, col)
+        head["thread"].join()
+        box = head["box"]
+        for event in box.get("trace") or []:
+            self._trace_append(event)
+        head["merged"] = True
+        self.trace_event("await", index=head["__spawn__"],
+                         ok=box["error"] is None,
+                         ms=round((__import__("time").monotonic() - head["started"]) * 1000, 1))
+        to_append = box["out"]
+        if to_append:
+            self.out.extend(to_append)
+        if box["error"] is not None:
+            raise box["error"]
+        return box["value"]
+
     def truth(self, v): return bool(v)
     def render(self, v):
         try:
@@ -5764,6 +6062,13 @@ class Interpreter:
         independent of GAMA_L_MAX_STEPS.
         """
         self._expr_tick(getattr(e, "line", 0), getattr(e, "col", 0))
+        if isinstance(e, Infer):
+            return self._infer(e, env, row)
+        if isinstance(e, Await):
+            head = self.expr(e.expr, env, row)
+            return self._await(head, e.line, e.col)
+        if isinstance(e, Spawn):
+            return self._spawn(e.expr, env, row, e.line, e.col)
         if isinstance(e, Literal): return e.value
         if isinstance(e, RecordLit):
             rec = self.records.get(e.name)
@@ -5931,6 +6236,114 @@ class Interpreter:
             if e.name in ("Ok", "Err"):
                 if len(e.args) != 1: raise GamaRuntimeError(f"{e.name} expects 1 arg", e.line, e.col)
                 return ResultVal(e.name == "Ok", self.expr(e.args[0], env, row))
+            if e.name == "trace_digest":
+                return self.trace_digest()
+            if e.name == "trace_len":
+                return len(self.trace)
+            if e.name == "agent":
+                prompt = str(self.expr(e.args[0], env, row)) if e.args else ""
+                steps = 4
+                if len(e.args) > 1:
+                    steps = int(self.expr(e.args[1], env, row))
+                self._require_cap("model", e.line, e.col)
+                import gama_agentic
+                declared = [self.tools_schema[k] for k in sorted(self.tools_schema)]
+
+                def call_tool(name, args):
+                    if os.environ.get("GAMA_L_GUARD", "1") != "0":
+                        import gama_guard
+                        try:
+                            verdict = gama_guard.require(name, args, prompt)
+                        except gama_guard.GuardDenied as exc:
+                            self.trace_event("guard", tool=name, verdict="deny")
+                            raise GamaRuntimeError(str(exc), e.line, e.col) from None
+                        except gama_guard.GuardUnavailable as exc:
+                            self.trace_event("guard", tool=name, verdict="unavailable")
+                            raise GamaRuntimeError(str(exc), e.line, e.col) from None
+                        self.trace_event("guard", tool=name, verdict=verdict.get("decision"),
+                                         tier=verdict.get("tier"))
+                    if name not in self.tool_names:
+                        raise GamaRuntimeError("agent: unknown tool %r" % name, e.line, e.col)
+                    self._require_cap("tool." + name, e.line, e.col)
+                    fn, closure = self.funcs[name]
+                    values = []
+                    for p in fn.params:
+                        if p.name not in args:
+                            raise GamaRuntimeError("agent: %s is missing argument %r"
+                                                   % (name, p.name), e.line, e.col)
+                        values.append(self._coerce_arg(p.type_name, args[p.name]))
+                    fv = FunctionVal(fn.params, fn.ret, fn.effects, fn.body, closure, fn.name)
+                    return self.invoke(fv, [Literal(v, e.line, e.col) for v in values], Env(), None, e.line, e.col)
+
+                def isolated_call(name, args):
+                    child = Interpreter(interactive=False)
+                    child.trace_file = ""          # the parent merges, never the child
+                    child.funcs = self.funcs
+                    child.records = self.records
+                    child.enums = getattr(self, "enums", {})
+                    child.memory = dict(self.memory)
+                    child.capabilities = set(self.capabilities)
+                    child.budget_state = self.budget_state
+                    child.tool_names = self.tool_names
+                    child.tools_schema = self.tools_schema
+                    fn, closure = child.funcs[name]
+                    values = []
+                    for p in fn.params:
+                        if p.name not in args:
+                            raise GamaRuntimeError("agent: %s is missing argument %r"
+                                                   % (name, p.name), e.line, e.col)
+                        values.append(child._coerce_arg(p.type_name, args[p.name]))
+                    fv = FunctionVal(fn.params, fn.ret, fn.effects, fn.body, closure, fn.name)
+                    value = child.invoke(fv, [Literal(v, e.line, e.col) for v in values],
+                                         Env(), None, e.line, e.col)
+                    return value, list(child.trace)
+
+                def call_tools(calls):
+                    for name, args in calls:
+                        if name not in self.tool_names:
+                            raise GamaRuntimeError("agent: unknown tool %r" % name, e.line, e.col)
+                        self._require_cap("tool." + name, e.line, e.col)
+                        if os.environ.get("GAMA_L_GUARD", "1") != "0":
+                            import gama_guard
+                            try:
+                                verdict = gama_guard.require(name, args, prompt)
+                            except (gama_guard.GuardDenied, gama_guard.GuardUnavailable) as exc:
+                                self.trace_event("guard", tool=name, verdict="deny")
+                                raise GamaRuntimeError(str(exc), e.line, e.col) from None
+                            self.trace_event("guard", tool=name, verdict=verdict.get("decision"),
+                                             tier=verdict.get("tier"))
+                    if os.environ.get("GAMA_L_TOOL_PARALLEL") == "1" and len(calls) > 1:
+                        from concurrent.futures import ThreadPoolExecutor
+                        with ThreadPoolExecutor(max_workers=min(4, len(calls))) as pool:
+                            outcomes = list(pool.map(lambda c: isolated_call(*c), calls))
+                    else:
+                        outcomes = [isolated_call(n, a) for n, a in calls]
+                    values = []
+                    for value, events in outcomes:      # call order, not completion order
+                        for event in events:
+                            self._trace_append(event)
+                        values.append(value)
+                    return values
+
+                def ask_model(text):
+                    self._charge_call(e.line, e.col)
+                    import gama_ask
+                    answer = gama_ask.ask(text, model=_route_model("agent") or _route_model("ask"))
+                    if not answer.get("ok"):
+                        raise GamaRuntimeError("agent: %s" % (answer.get("error") or "no answer"),
+                                               e.line, e.col)
+                    return answer["answer"]
+
+                result = gama_agentic.run_agent(prompt, declared, call_tool, ask_model, steps,
+                                                trace=lambda kind, **f: self.trace_event(kind, **f),
+                                                call_tools=call_tools)
+                return result["answer"]
+            if e.name == "capabilities":
+                return sorted(self.capabilities)
+            if e.name == "tools":
+                return [self.tools_schema[k] for k in sorted(self.tools_schema)]
+            if e.name == "calls_left":
+                return -1 if self.budget_state is None else self.budget_state.remaining()
             if e.name == "sql":
                 q = str(self.expr(e.args[0], env, row)) if e.args else ""
                 dbp = os.environ.get("GAMA_L_DB", "").strip()
@@ -5949,6 +6362,34 @@ class Interpreter:
                     return rows
                 except sqlite3.Error as ex:
                     raise GamaRuntimeError("sql failed: %s" % ex, e.line, e.col) from None
+            if e.name in ("ask", "ask_json"):
+                self._require_cap("model", e.line, e.col)
+                self._charge_call(e.line, e.col)
+            if e.name == "ask_json":
+                prompt = str(self.expr(e.args[0], env, row)) if e.args else ""
+                schema = self.expr(e.args[1], env, row) if len(e.args) > 1 else {}
+                if isinstance(schema, RecordVal):
+                    schema = dict(schema.fields)
+                elif isinstance(schema, str):
+                    try:
+                        schema = json.loads(schema)
+                    except ValueError as ex:
+                        raise GamaRuntimeError("ask_json: schema is not JSON: %s" % ex, e.line, e.col)
+                if not isinstance(schema, dict) or not schema:
+                    raise GamaRuntimeError("ask_json: needs a schema like {field: \"text\"}", e.line, e.col)
+                try:
+                    from gama_infer import ShapeError, ask_structured
+                    _t0 = __import__("time").monotonic()
+                    value = ask_structured(prompt, {k: str(v) for k, v in schema.items()},
+                                           model=_route_model("infer"))
+                    self.trace_event("infer", schema=sorted(schema),
+                                     result_sha256=hashlib.sha256(
+                                         json.dumps(value, sort_keys=True, default=str).encode()).hexdigest(),
+                                     ms=round((__import__("time").monotonic() - _t0) * 1000, 1))
+                except ShapeError as ex:
+                    raise GamaRuntimeError("ask_json: %s" % ex, e.line, e.col) from None
+                self.last_ask = {"model": "structured", "schema": sorted(schema)}
+                return value
             if e.name == "ask":
                 p = str(self.expr(e.args[0], env, row)) if e.args else ""
                 if len(e.args) > 1:
@@ -5961,7 +6402,7 @@ class Interpreter:
                     except AIError as ex:
                         raise GamaRuntimeError("ask: %s" % ex, e.line, e.col) from None
                 url = os.environ.get("GAMA_L_ASK_URL", "").strip()
-                model = os.environ.get("GAMA_L_ASK_MODEL", "deepseek-chat")
+                model = _route_model("ask") or os.environ.get("GAMA_L_ASK_MODEL", "deepseek-chat")
                 if url and not url.startswith("https://") and os.environ.get("GAMA_L_ASK_ALLOW_HTTP") != "1":
                     raise GamaRuntimeError("ask: endpoint must be https://", e.line, e.col)
                 if not url:
@@ -5985,6 +6426,8 @@ class Interpreter:
                 if not self.interactive:
                     return Denied()
                 return input(f"[GAMA-L] {self.expr(e.args[0], env, row)} ").strip().lower() in ("yes", "y", "da")
+            if e.name == "trace_digest": return self.trace_digest()
+            if e.name == "trace_len": return len(self.trace)
             if e.name in _CORE_SIGS:
                 return eval_core_builtin(
                     e.name, [self.expr(a, env, row) for a in e.args], e.line, e.col)
@@ -6043,6 +6486,8 @@ class Interpreter:
                     raise GamaRuntimeError(
                         f"round: cannot round {raw!r} to Decimal",
                         e.line, e.col) from None
+            if e.name in self.tool_names:
+                self._require_cap("tool." + e.name, e.line, e.col)
             if e.name in self.funcs:
                 fn, closure = self.funcs[e.name]
                 return self.invoke(
@@ -6478,9 +6923,12 @@ def replay(argv=None) -> int:
     digests = []
     outputs = []
     with tempfile.TemporaryDirectory(prefix="gama-l-replay-") as tmp:
+        traces = []
         for index in range(max(2, a.runs)):
             ledger = _pl.Path(tmp) / ("run-%d.jsonl" % index)
-            env = dict(os.environ, GAMA_L_PROOF_LEDGER=str(ledger))
+            trace_path = _pl.Path(tmp) / ("run-%d.trace.jsonl" % index)
+            env = dict(os.environ, GAMA_L_PROOF_LEDGER=str(ledger),
+                       GAMA_L_TRACE_FILE=str(trace_path))
             env.pop("GAMA_L_PROOF_KEY", None)
             done = subprocess.run([sys.executable, str(_pl.Path(__file__).resolve()), "run", source.name],
                                   cwd=str(source.parent), env=env, capture_output=True,
@@ -6495,17 +6943,30 @@ def replay(argv=None) -> int:
                 hashes = [str(r.get("sha256")) for r in _gr.load_records(str(ledger))]
             digests.append(hashes)
             outputs.append(done.stdout)
+            events = []
+            if trace_path.exists():
+                for line in trace_path.read_text(encoding="utf-8").splitlines():
+                    if line.strip():
+                        event = json.loads(line)
+                        event.pop("ms", None)          # timing is not part of the claim
+                        events.append(event)
+            traces.append(events)
 
     same_receipts = all(d == digests[0] for d in digests)
     same_output = all(o == outputs[0] for o in outputs)
-    print(json.dumps({"ok": same_receipts and same_output,
+    same_trace = all(t == traces[0] for t in traces)
+    digest = hashlib.sha256(json.dumps(traces[0], sort_keys=True).encode()).hexdigest()
+    print(json.dumps({"ok": same_receipts and same_output and same_trace,
                       "runs": len(digests),
                       "receipts": len(digests[0]),
                       "same_receipts": same_receipts,
                       "same_output": same_output,
+                      "same_trace": same_trace,
+                      "trace_events": len(traces[0]),
+                      "trace_digest": digest,
                       "first_receipt": digests[0][0] if digests[0] else None},
                      ensure_ascii=False))
-    return 0 if (same_receipts and same_output) else 1
+    return 0 if (same_receipts and same_output and same_trace) else 1
 
 
 def ask_main(argv=None) -> int:
@@ -6536,17 +6997,30 @@ def ask_main(argv=None) -> int:
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in ("--version", "-V", "version"):
-        try:
-            from importlib.metadata import version as _pkg_version
-            shown = _pkg_version("gama-l")
-        except Exception:
-            shown = "unknown (not installed)"
-        print("gama-l %s" % shown)
+        shown, name = "unknown (not installed)", "gama-l"
+        for dist in ("gama-ai", "gama-l"):
+            try:
+                from importlib.metadata import version as _pkg_version
+                shown, name = _pkg_version(dist), dist
+                break
+            except Exception:
+                continue
+        print("%s %s" % (name, shown))
         return 0
     if argv and argv[0] == "play":
         return play(argv[1:])
     if argv and argv[0] == "replay":
         return replay(argv[1:])
+    if argv and argv[0] == "route":
+        try:
+            import gama_route
+            table = gama_route.load()
+        except gama_route.RouteError as exc:
+            print("route: %s" % exc, file=sys.stderr)
+            return 1
+        print(json.dumps({"policy": table, "infer": gama_route.model_for("infer", table),
+                          "ask": gama_route.model_for("ask", table)}, ensure_ascii=False))
+        return 0
     if argv and argv[0] == "ask":
         return ask_main(argv[1:])
     if argv and argv[0] == "examples":

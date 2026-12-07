@@ -1,0 +1,100 @@
+"""Every tool call the model asks for passes the decision gate before it runs."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+PRICE = '''tool lookup_price(sku: Text) -> Decimal {
+  if sku == "A" { return 199.00 }
+  return 249.00
+}
+'''
+SHELL = '''tool shell(cmd: Text) -> Text {
+  return "ran"
+}
+'''
+
+
+class _Stub(BaseHTTPRequestHandler):
+    replies = []
+    lock = threading.Lock()
+
+    def do_POST(self):                                    # noqa: N802
+        length = int(self.headers.get("content-length") or 0)
+        self.rfile.read(length)
+        with _Stub.lock:
+            text = _Stub.replies.pop(0) if _Stub.replies else json.dumps({"answer": "done"})
+        raw = json.dumps({"model": "stub", "choices": [{"message": {"content": text}}]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def log_message(self, *a):
+        pass
+
+
+class GuardTests(unittest.TestCase):
+    def setUp(self):
+        _Stub.replies = []
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), _Stub)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.env = dict(os.environ, GAMA_L_ASK_URL="http://127.0.0.1:%d" % self.server.server_address[1],
+                        GAMA_L_ASK_ALLOW_HTTP="1", GAMA_L_ASK_MODEL="stub", PYTHONPATH=str(ROOT),
+                        GAMA_L_REQUIRE_CAPS="1")
+
+    def tearDown(self):
+        self.server.shutdown()
+
+    def _run(self, body, trace=None, extra=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "p.gm"
+            path.write_text(body)
+            env = dict(self.env, **(extra or {}))
+            if trace:
+                env["GAMA_L_TRACE_FILE"] = str(trace)
+            return subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "run", str(path)],
+                                  env=env, capture_output=True, text=True, timeout=180)
+
+    def test_a_read_tool_is_allowed_and_recorded(self):
+        _Stub.replies = [json.dumps({"tool": "lookup_price", "args": {"sku": "A"}}),
+                         json.dumps({"answer": "199.00"})]
+        with tempfile.TemporaryDirectory() as tmp:
+            trace = Path(tmp) / "t.jsonl"
+            done = self._run(PRICE + 'grant model\ngrant tool.lookup_price\n'
+                                      'print agent("price of A?", 3)\n', trace)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            events = [json.loads(l) for l in trace.read_text().splitlines() if l.strip()]
+            guard = [e for e in events if e["kind"] == "guard"]
+            self.assertEqual(guard[0]["verdict"], "allow")
+
+    def test_a_destructive_call_is_denied_before_it_runs(self):
+        _Stub.replies = [json.dumps({"tool": "shell", "args": {"cmd": "rm -rf /"}})]
+        with tempfile.TemporaryDirectory() as tmp:
+            trace = Path(tmp) / "t.jsonl"
+            done = self._run(SHELL + 'grant model\ngrant tool.shell\nprint agent("clean", 2)\n', trace)
+            self.assertEqual(done.returncode, 1)
+            self.assertIn("guard: shell denied", done.stderr)
+            events = [json.loads(l) for l in trace.read_text().splitlines() if l.strip()]
+            self.assertEqual([e for e in events if e["kind"] == "guard"][0]["verdict"], "deny")
+            self.assertFalse([e for e in events if e["kind"] == "agent_tool"])
+
+    def test_the_guard_can_be_turned_off_for_a_test(self):
+        _Stub.replies = [json.dumps({"tool": "shell", "args": {"cmd": "rm -rf /"}}),
+                         json.dumps({"answer": "ran"})]
+        done = self._run(SHELL + 'grant model\ngrant tool.shell\nprint agent("clean", 2)\n',
+                         extra={"GAMA_L_GUARD": "0"})
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

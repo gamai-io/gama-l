@@ -9,6 +9,10 @@ decision, executes once, and emits a receipt that anyone can check offline.
 - receipts are a hash chain plus an optional HMAC. They are **not** public-key signatures and not
   a proof of correctness
 - `gama-os/` in this repository is an experiment (a 93-line provisioner), not an operating system
+- an optional agent layer (2.1): `ask_json` / `infer` with declared shapes, `spawn` / `await` under a
+  shared `budget`, `grant` / `revoke` capability tokens, `tool` declarations, and an `agent` loop
+  whose tool calls pass a decision gate before they run. The gate needs `gama-decision`; without it
+  the loop refuses rather than bypasses. Nothing here adds a required dependency
 
 ```bash
 pip install gama-l

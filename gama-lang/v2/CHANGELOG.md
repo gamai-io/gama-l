@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.1.0 — 2026-12-07
+
+The agent layer, taken from the separate experiment and merged here after the tests moved with it.
+Nothing in 2.0.23 changed behaviour; everything below is additive.
+
+- `ask_json(prompt, schema)` and `infer Record "prompt"`: the answer must match a declared shape,
+  is retried once, then refused with the field name. `infer` derives the schema from the record.
+- `spawn` / `await`: bounded parallel calls (`GAMA_L_MAX_SPAWN`, default 8); children share the
+  budget and the capability set.
+- `budget N` / `calls_left()`: one counter for the run and every child; the call is refused before
+  it leaves the machine.
+- A deterministic trace: `trace_len()`, `trace_digest()`, `GAMA_L_TRACE_FILE`, and `replay` now
+  compares the trace too. Events are ordered by the program, not by completion.
+- `grant` / `revoke` / `capabilities()`: capability tokens, enforced with `GAMA_L_REQUIRE_CAPS=1`.
+- `tool` declarations and `tools()`: a named capability boundary with a machine-readable schema.
+- `agent("task", steps)`: the model picks a declared tool or answers; each turn spends budget.
+- `guard`: every tool call passes `gama_decision`'s L0 gate first (allow/ask/deny, fail-closed).
+  This is optional: without `gama-decision` installed, the guard refuses rather than bypasses.
+- `GAMA_L_ROUTE`: a routing table for the model per task kind; `gama-l route` prints it.
+
+
 ## 2.0.23 — 2026-12-06
 
 - **`gama-l ask "question"`** — one call to the configured OpenAI-compatible endpoint, printing the
