@@ -102,6 +102,16 @@ def _validate(data: object) -> dict:
             raise _fail("invalid package name %r (no '..', '/', '\\' or whitespace)" % (name,))
         if not isinstance(entry, dict):
             raise _fail("package %r must be an object" % (name,))
+        versions = entry.get("versions")
+        if versions is not None:
+            if not isinstance(versions, dict) or not versions:
+                raise _fail("package %r: 'versions' must be a non-empty object" % (name,))
+            for version, fields in versions.items():
+                if not isinstance(fields, dict):
+                    raise _fail("package %r: version %r must be an object" % (name, version))
+                if not isinstance(fields.get("git"), str) or not fields.get("git"):
+                    raise _fail("package %r %s: 'git' must be a non-empty string" % (name, version))
+            continue
         for field in ("version", "git"):
             value = entry.get(field)
             if not isinstance(value, str) or not value:
@@ -318,18 +328,39 @@ def search(index: dict, query: str = "") -> list[dict]:
 
 
 def resolve(index: dict, name: str, version: str | None = None) -> dict:
-    """Return the registry record for ``name``, optionally enforcing a version."""
+    """Return the registry record for ``name``; ``version`` may be a semver constraint.
+
+    A registry entry with a ``versions`` object (version -> fields) is resolved to the highest
+    version satisfying the constraint. A single-version entry keeps exact-match behaviour, so older
+    registries are unchanged.
+    """
     if not _safe_name(name):
         raise _fail("invalid package name %r" % (name,))
     packages = _packages(index)
     if name not in packages:
         raise _fail("package not found: %s" % name)
     entry = packages[name]
-    if version is not None and entry.get("version") != version:
-        raise _fail(
-            "version mismatch for %s: requested %r, available %r"
-            % (name, version, entry.get("version"))
-        )
+    versions = entry.get("versions")
+    if isinstance(versions, dict) and versions:
+        import gama_semver
+        constraint = version or "*"
+        chosen = gama_semver.best(list(versions), constraint)
+        if chosen is None:
+            raise _fail(
+                "no version of %s satisfies %r (available: %s)"
+                % (name, constraint, ", ".join(sorted(versions)))
+            )
+        fields = dict(versions[chosen]) if isinstance(versions[chosen], dict) else {}
+        fields.setdefault("version", chosen)
+        return _record(name, fields)
+    if version is not None and version not in ("*", "") and entry.get("version") != version:
+        import gama_semver
+        available = entry.get("version")
+        if not available or not gama_semver.matches(str(available), version):
+            raise _fail(
+                "version mismatch for %s: requested %r, available %r"
+                % (name, version, available)
+            )
     return _record(name, entry)
 
 

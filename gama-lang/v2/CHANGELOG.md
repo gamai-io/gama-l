@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.12.0 — 2026-12-07
+
+- **Semver constraints in the package manager**: `^1.2`, `~1.2.3`, `>=1.1,<2`, `1.2.*`, `*` and
+  exact versions. A registry entry may list a `versions` object; resolution picks the highest that
+  satisfies the constraint and names what was available when nothing does. Single-version
+  registries behave exactly as before.
+
+
 ## 2.11.0 — 2026-12-07
 
 - **Proof of what was refused**: a denied tool call now leaves a chained receipt
