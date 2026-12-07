@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.8.0 — 2026-12-07
+
+- **Fiscal document chain** (`gama_fiscal`, profile `gama-l.invoice/1`): `receipt doc-chain FILE
+  [--seal OUT]` gives every document a `pih` (the previous document id, 64 zeros for the first) and
+  a `doc_id` = digest of the canonical document *including* `pih`, then verifies the chain and
+  reports `doc_id_mismatch`, `broken_chain`, `doc_id_reused`, `number_reused`. `receipt doc-digest`
+  digests one document. It is the shape that CFDI (`uuid`), NF-e (44-digit key), ZATCA (PIH) and ETA
+  (`uuid = hash(canonical + previous uuid)`) share; it is **not** a claim of compliance with any of
+  them — those need a registered provider's signature and schema, which this does not have.
+
+
 ## 3.7.0 — 2026-12-07
 
 - **`gama-l check FILE --contracts [--assume NAME=LO..HI]`**: interval analysis over `requires` /

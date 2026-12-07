@@ -24,6 +24,11 @@ decision, executes once, and emits a receipt that anyone can check offline.
   approver` adds a second signature over the same hash (`verify --require-signers N` demands N
   distinct keys), and `receipt qr` emits a 272-character TLV blob (head, count, key id, signature)
   that a scanner checks offline. `canon` / `doc_digest` give the named canonical form `gama-l.jcs1`
+- **a fiscal document chain** (`gama-l.invoice/1`): `receipt doc-chain FILE --seal OUT` assigns each
+  document a `pih` (previous id, 64 zeros for the first) and a `doc_id` = digest of the canonical
+  document including `pih`; `receipt doc-chain` then reports `doc_id_mismatch`, `broken_chain`,
+  `doc_id_reused`, `number_reused`. This is the shape CFDI/NF-e/ZATCA/ETA share, not a claim of
+  compliance with any of them
 - **signed authority with a scope**: `receipt delegate --max-amount 500 --tools pay --expires
   2027-01-31` signs a delegation; `receipt check-delegation --parent` refuses a child that widens
   the amount, adds a tool, or extends the expiry (`amount_widened`, `tools_widened`, `expiry_extended`)

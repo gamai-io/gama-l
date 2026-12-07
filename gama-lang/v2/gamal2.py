@@ -7299,6 +7299,13 @@ def receipt_main(argv=None) -> int:
     cd_.add_argument("path")
     cd_.add_argument("--parent", default=None)
     cd_.add_argument("--pubkey", default=None)
+    dc = sub.add_parser("doc-digest", help="digest one fiscal document under a named profile")
+    dc.add_argument("path")
+    dc.add_argument("--profile", default=None)
+    dh = sub.add_parser("doc-chain", help="verify a JSONL chain of fiscal documents (pih + doc_id)")
+    dh.add_argument("path")
+    dh.add_argument("--profile", default=None)
+    dh.add_argument("--seal", default=None, help="write pih/doc_id into --seal so the chain can be shipped")
     qr = sub.add_parser("qr", help="emit a signed TLV blob for a QR code (head + count)")
     qr.add_argument("path")
     qr.add_argument("--key", required=True, help="32-byte seed file")
@@ -7377,6 +7384,37 @@ def receipt_main(argv=None) -> int:
             if not result["narrows"]["ok"]:
                 result["ok"] = False
                 result["problems"] = result["problems"] + result["narrows"]["problems"]
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["ok"] else 1
+
+    if a.action in ("doc-digest", "doc-chain"):
+        import gama_fiscal
+        profile = a.profile or gama_fiscal.PROFILE
+        if not os.path.exists(a.path):
+            print("receipt %s: no such file: %s" % (a.action, a.path), file=sys.stderr)
+            return 2
+        raw = pathlib.Path(a.path).read_text(encoding="utf-8")
+        try:
+            if a.action == "doc-digest":
+                doc = json.loads(raw)
+                print(json.dumps({"profile": profile, "doc_id": gama_fiscal.digest(doc, profile)},
+                                 ensure_ascii=False))
+                return 0
+            docs = [json.loads(line) for line in raw.splitlines() if line.strip()]
+            if a.seal:
+                docs = gama_fiscal.chain(
+                    [{k: v for k, v in d.items() if k not in ("doc_id", "pih")} for d in docs],
+                    profile)
+                with open(a.seal, "w", encoding="utf-8") as fh:
+                    for item in docs:
+                        fh.write(json.dumps(item, ensure_ascii=False) + "\n")
+            result = gama_fiscal.verify_chain(docs, profile)
+        except gama_fiscal.FiscalError as exc:
+            print("receipt %s: %s" % (a.action, exc), file=sys.stderr)
+            return 2
+        except ValueError as exc:
+            print("receipt %s: not JSON: %s" % (a.action, exc), file=sys.stderr)
+            return 2
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
 
