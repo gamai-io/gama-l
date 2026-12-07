@@ -5100,6 +5100,37 @@ DEMO_ROWS = [
     {"konto": "2112000", "naziv": "PRIMJER DOO", "mjesto": "Sarajevo", "neto": Decimal("250.00")},
 ]
 
+def _proof_signer():
+    """The Ed25519 seed used for receipts, or None when the project has not opted in.
+
+    `GAMA_L_PROOF_KEY_FILE` points at 32 raw bytes; otherwise `.gama/receipt.key` in the working
+    directory is used when it exists. With `GAMA_L_PROOF_SIGN=1` a missing key is generated once.
+    """
+    import gama_receipt as _gr
+    path = os.environ.get("GAMA_L_PROOF_KEY_FILE")
+    if not path:
+        candidate = pathlib.Path(".gama") / "receipt.key"
+        path = str(candidate) if candidate.exists() else None
+        if path is None:
+            if os.environ.get("GAMA_L_PROOF_SIGN") != "1":
+                return None
+            path = str(candidate)
+            candidate.parent.mkdir(parents=True, exist_ok=True)
+            candidate.write_bytes(os.urandom(32))
+            try:
+                os.chmod(candidate, 0o600)
+            except OSError:
+                pass
+    try:
+        raw = pathlib.Path(path).read_bytes()
+    except OSError:
+        return None
+    seed = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
+    if len(seed) != 32:
+        return None
+    return seed, _gr.ed25519_public_key(seed)
+
+
 def _route_model(kind):
     """Read GAMA_L_ROUTE; None means "no policy", not "no model"."""
     try:
@@ -5352,6 +5383,14 @@ class Interpreter:
                 if key:
                     rec["sig"] = hmac.new(
                         key, payload.encode(), hashlib.sha256).hexdigest()
+                signer = _proof_signer()
+                if signer is not None:
+                    seed, public = signer
+                    import base64 as _b64
+                    import gama_receipt as _gr
+                    rec["sig_alg"] = "ed25519"
+                    rec["public_key"] = _b64.b64encode(public).decode()
+                    rec["sig"] = _b64.b64encode(_gr.ed25519_sign(seed, h.encode())).decode()
                 if data and not data.endswith("\n"):
                     fh.write("\n")
                 fh.write(json.dumps(rec, ensure_ascii=False,
@@ -5775,6 +5814,15 @@ class Interpreter:
                    "args_sha256": _h.sha256(json.dumps(args, sort_keys=True, default=str).encode()).hexdigest(),
                    "decision": verdict.get("decision"), "tier": verdict.get("tier"),
                    "reason": verdict.get("reason"), "decision_hash": verdict.get("decision_hash")}
+        try:
+            import gama_policy
+            record = gama_policy.decision_record(tool, args, verdict)
+            signer = _proof_signer()
+            if signer is not None:
+                record = gama_policy.sign_record(record, signer[0])
+            payload["decision_record"] = record
+        except Exception:
+            pass
         name = "refused_%s_%s" % (tool, payload["args_sha256"][:8])
         self.trace_event("guard", tool=tool, verdict=verdict.get("decision") or "deny",
                          tier=verdict.get("tier"))
@@ -6000,6 +6048,14 @@ class Interpreter:
         key = os.environ.get("GAMA_L_PROOF_KEY", "").encode()
         if key:
             rec["sig"] = hmac.new(key, payload.encode(), hashlib.sha256).hexdigest()
+        signer = _proof_signer()
+        if signer is not None:
+            seed, public = signer
+            import base64 as _b64
+            import gama_receipt as _gr
+            rec["sig_alg"] = "ed25519"
+            rec["public_key"] = _b64.b64encode(public).decode()
+            rec["sig"] = _b64.b64encode(_gr.ed25519_sign(seed, h.encode())).decode()
         self.prev_proof = h
         self.proof_chain.append(h)
         self.proofs[name] = rec
@@ -6032,7 +6088,24 @@ class Interpreter:
                 errs.append(code)
         key = os.environ.get("GAMA_L_PROOF_KEY", "").encode()
         sig = rec.get("sig")
-        if sig:
+        if rec.get("sig_alg") == "ed25519":
+            import base64 as _b64
+            import gama_receipt as _gr
+            try:
+                ok_sig = _gr.ed25519_verify(_b64.b64decode(rec.get("public_key") or ""),
+                                            _b64.b64decode(str(sig or "")),
+                                            str(rec.get("sha256")).encode())
+            except Exception:
+                ok_sig = False
+            if not ok_sig:
+                errs.append("bad_signature")
+            pinned = os.environ.get("GAMA_L_PROOF_PUBKEY")
+            if pinned and pathlib.Path(pinned).exists():
+                want = pathlib.Path(pinned).read_bytes()
+                want = want if len(want) == 32 else bytes.fromhex(want.decode("utf-8", "ignore").strip())
+                if want != _b64.b64decode(rec.get("public_key") or ""):
+                    errs.append("wrong_signer")
+        elif sig:
             if not key:
                 errs.append("missing_key")
             else:
@@ -7153,11 +7226,32 @@ def receipt_main(argv=None) -> int:
     c.add_argument("path")
     c.add_argument("--witness", default=None, help="witness URL (default %s)" % R.DEFAULT_WITNESS)
     c.add_argument("--identity", default=None)
+    k = sub.add_parser("keygen", help="write an Ed25519 receipt key (32-byte seed) and its public key")
+    k.add_argument("path")
+    k.add_argument("--public", default=None)
     w = sub.add_parser("wrap", help="turn mandate receipts into gamai.receipt/1 envelopes")
     w.add_argument("path")
     w.add_argument("--kind", default="mandate", choices=["mandate"])
     w.add_argument("--out", default=None)
     a = ap.parse_args(argv)
+
+    if a.action == "keygen":
+        import base64
+        import pathlib as _pl
+        target = _pl.Path(a.path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        seed = os.urandom(32)
+        target.write_bytes(seed)
+        try:
+            os.chmod(target, 0o600)
+        except OSError:
+            pass
+        public = R.ed25519_public_key(seed)
+        pub_path = _pl.Path(a.public or (a.path + ".pub"))
+        pub_path.write_bytes(public)
+        print(json.dumps({"seed": str(target), "public_key": str(pub_path),
+                          "key_id": __import__("hashlib").sha256(public).hexdigest()[:16]}))
+        return 0
 
     if a.action == "verify":
         if not os.path.exists(a.path):

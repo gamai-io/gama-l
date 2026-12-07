@@ -12,6 +12,10 @@ decision, executes once, and emits a receipt that anyone can check offline.
 - a **core subset** of `SPEC_2.0.md`; what is missing is listed in `CONFORMANCE.md`
 - receipts are a hash chain plus an optional HMAC. They are **not** public-key signatures and not
   a proof of correctness
+- **public-key receipts**: with a key present (`gama-l receipt keygen .gama/receipt.key`) every
+  `prove` is signed with Ed25519 over the same bytes the hash covers; `receipt verify` checks it and
+  `GAMA_L_PROOF_PUBKEY` pins the signer. Without a key the ledger stays HMAC or unsigned, exactly as
+  before
 - **contracts on functions**: `requires` and `ensures` clauses are checked at call time; a violated
   clause stops the call with the function's name. `check` also rejects a malformed clause
   (`E_CONTRACT`: not boolean, or `result` used in `requires`). They are runtime contracts, not proofs

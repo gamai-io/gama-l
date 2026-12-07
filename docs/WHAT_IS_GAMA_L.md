@@ -60,9 +60,11 @@ wheel) · `gama_mcp.py` (`gama_check`, `gama_schema`, `gama_run`, `gama_version`
 ## What it is not
 
 - not a compiler, no wasm/native target;
-- receipts are a SHA-256 chain with an optional HMAC; public-key verification exists only through a
-  witness countersignature or a sealed bundle, and the model does not sign its own answer;
-- the decision gate is a deterministic rule engine, not a proof of intent;
+- receipts are a SHA-256 chain; with a key they are Ed25519-signed by default (`receipt keygen`), and
+  a witness countersignature or a sealed bundle adds a second party. The model still does not sign
+  its own answer — that is the provider's job, and the attestation level says whether it happened;
+- the decision gate is a deterministic rule engine, not a proof of intent; its decisions can now be
+  signed and replayed (`gama_policy`), and a refusal leaves a signed receipt;
 - contracts are runtime checks, not SMT proofs;
 - nested record schemas are validated shallowly;
 - no hosted playground (the playground is local), no Marketplace extension (the `.vsix` is built but

@@ -259,7 +259,26 @@ def verify_file(path: str, require_signature: bool = False) -> dict:
             errs.append("id_mismatch")
         if require_signature and not rec.get("sig"):
             errs.append("missing_signature")
-        if rec.get("sig") and not os.environ.get("GAMA_L_PROOF_KEY"):
+        if rec.get("sig_alg") == "ed25519":
+            carried = rec.get("public_key") or ""
+            try:
+                if not ed25519_verify(base64.b64decode(carried),
+                                      base64.b64decode(str(rec.get("sig") or "")),
+                                      str(rec.get("sha256")).encode()):
+                    errs.append("bad_signature")
+            except Exception:
+                errs.append("bad_signature")
+            pinned_path = os.environ.get("GAMA_L_PROOF_PUBKEY")
+            if pinned_path and os.path.exists(pinned_path):
+                want = open(pinned_path, "rb").read()
+                want = want if len(want) == 32 else bytes.fromhex(
+                    want.decode("utf-8", "ignore").strip())
+                try:
+                    if base64.b64decode(carried) != want:
+                        errs.append("wrong_signer")
+                except Exception:
+                    errs.append("wrong_signer")
+        elif rec.get("sig") and not os.environ.get("GAMA_L_PROOF_KEY"):
             warnings.append("signature_not_checked(no_key)")
         errs.extend(check_witnesses(rec, digest))
         if errs:

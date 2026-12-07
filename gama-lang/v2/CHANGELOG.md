@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.0.0 — 2026-12-07
+
+Public-key receipts, and gate decisions you can audit.
+
+- **Ed25519 receipts**: `gama-l receipt keygen .gama/receipt.key` writes a seed and its public key;
+  while a key exists (or `GAMA_L_PROOF_SIGN=1`), every `prove` carries `sig_alg`, `public_key` and a
+  signature over the same bytes the hash covers. `receipt verify` checks it, `--require-signature`
+  demands it, and `GAMA_L_PROOF_PUBKEY` refuses a different signer. Old HMAC and unsigned ledgers
+  keep verifying unchanged.
+- **Signed gate decisions** (`gama_policy`): a refusal receipt now embeds a canonical decision record
+  (`tool`, `args_sha256`, `decision`, `tier`, `rule_id`, `reason`, `policy_sha256`, `at`) which can
+  be signed with the same key and replayed against the same rule set.
+- **Static contract analysis** (`gama_static`): interval arithmetic over literals and ranged
+  parameters decides simple `requires`/`ensures` clauses as proven/refuted/unknown, without a solver.
+  It ships as a verified module; wiring it into `check` is the next step and is called out as such.
+- Suite: 3754 tests.
+
+
 ## 2.13.3 — 2026-12-07
 
 - `docs/demo-agent.sh` (a real model: typed inference, the agent loop under the gate, a refusal that
