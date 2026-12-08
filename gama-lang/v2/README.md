@@ -25,6 +25,9 @@ decision, executes once, and emits a receipt that anyone can check offline.
   distinct keys), and `receipt qr` emits a 272-character TLV blob (head, count, key id, signature)
   that a scanner checks offline. Without `--pubkey` the scan checks only the shape and says so
   (`signature_checked: false`); with it, the signature and the signer are checked. `canon` / `doc_digest` give the named canonical form `gama-l.jcs1`
+- **two copies, merged only when decidable**: `receipt merge A B --out C --proof P` takes the longer
+  copy when the short one is its prefix, writes a signed proof naming both heads and the shared
+  prefix, and refuses with `merge_diverged` at the first index where the copies disagree
 - **two copies, compared**: `receipt diff A B` reports the shared prefix, the first divergence and
   the records present on only one side — an extended copy shares its whole history, a rewritten one
   parts at the edited record

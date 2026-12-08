@@ -463,3 +463,80 @@ def diff_files(path_a: str, path_b: str) -> dict:
             "first_divergence": common + 1 if common < min(len(a), len(b)) else None,
             "only_in_a": only_a[:20], "only_in_b": only_b[:20],
             "only_in_a_count": len(only_a), "only_in_b_count": len(only_b)}
+
+
+# --------------------------------------------------------------------------- merging copies
+def merge_files(path_a: str, path_b: str, out_path: str, seed: bytes | None = None) -> dict:
+    """Merge two copies when one is an extension of the other, and refuse when they diverged.
+
+    A merge that silently picks a side is how two histories become one lie. This one only accepts the
+    case that is decidable from the hashes — the same prefix, then more records on one side — writes
+    the longer ledger, and returns a proof naming both heads and the shared prefix. Anything else is
+    `merge_diverged`, with the index where the copies disagree.
+    """
+    a = load_records(path_a)
+    b = load_records(path_b)
+    common = 0
+    for left, right in zip(a, b):
+        if str(left.get("sha256")) != str(right.get("sha256")):
+            break
+        common += 1
+    if common < min(len(a), len(b)):
+        return {"ok": False, "error": "merge_diverged", "common_prefix": common,
+                "first_divergence": common + 1,
+                "note": "the copies disagree, so neither is an extension of the other"}
+    if len(a) == len(b):
+        longer, source = a, "identical"
+    elif len(a) > len(b):
+        longer, source = a, "a"
+    else:
+        longer, source = b, "b"
+    _write_records(out_path, longer)
+    proof = {"scheme": "gama-l.merge/1", "common_prefix": common,
+             "base_head": a[common - 1]["sha256"] if common else "GENESIS",
+             "head_a": a[-1]["sha256"] if a else "GENESIS",
+             "head_b": b[-1]["sha256"] if b else "GENESIS",
+             "merged_head": longer[-1]["sha256"] if longer else "GENESIS",
+             "merged_count": len(longer), "taken_from": source,
+             "at": __import__("time").strftime("%Y-%m-%dT%H:%M:%SZ", __import__("time").gmtime())}
+    if seed is not None:
+        public = ed25519_public_key(seed)
+        proof.update({"sig_alg": "ed25519",
+                      "key_id": hashlib.sha256(public).hexdigest()[:16],
+                      "public_key": __import__("base64").b64encode(public).decode(),
+                      "sig": __import__("base64").b64encode(
+                          ed25519_sign(seed, _merge_bytes(proof))).decode()})
+    return {"ok": True, "proof": proof, "written": out_path}
+
+
+def _merge_bytes(proof: dict) -> bytes:
+    return ("%s|%s|%s|%d" % (proof["head_a"], proof["head_b"], proof["merged_head"],
+                             int(proof["merged_count"]))).encode()
+
+
+def verify_merge(proof: dict, merged_path: str, public_key: bytes | None = None) -> dict:
+    """Check a merge proof against the ledger it produced."""
+    records = load_records(merged_path)
+    head = records[-1]["sha256"] if records else "GENESIS"
+    problems = []
+    if head != proof.get("merged_head"):
+        problems.append("merged_head_mismatch")
+    if len(records) != int(proof.get("merged_count", -1)):
+        problems.append("merged_count_mismatch")
+    if proof.get("sig_alg") == "ed25519":
+        try:
+            ok = ed25519_verify(__import__("base64").b64decode(proof.get("public_key") or ""),
+                                __import__("base64").b64decode(proof.get("sig") or ""),
+                                _merge_bytes(proof))
+        except Exception:
+            ok = False
+        if not ok:
+            problems.append("bad_signature")
+        if public_key is not None:
+            try:
+                if __import__("base64").b64decode(proof.get("public_key") or "") != public_key:
+                    problems.append("wrong_signer")
+            except Exception:
+                problems.append("wrong_signer")
+    return {"ok": not problems, "problems": problems, "head": head,
+            "count": len(records), "taken_from": proof.get("taken_from")}

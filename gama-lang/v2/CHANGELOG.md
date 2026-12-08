@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.20.0 — 2026-12-08
+
+- **`receipt merge A B --out C [--proof P] [--key SEED]`**: merges two copies when one is an extension
+  of the other (identical hashes up to the shorter length), writes the longer ledger and a
+  `gama-l.merge/1` proof naming `base_head`, `head_a`, `head_b`, `merged_head`, `merged_count`, which
+  side was taken, and — with a key — an Ed25519 signature. Diverged copies are refused with
+  `merge_diverged` and `first_divergence`; nothing is written.
+- **`receipt merge-verify PROOF --ledger C [--pubkey FILE]`**: checks the merged ledger against the
+  proof (`merged_head_mismatch`, `merged_count_mismatch`, `bad_signature`, `wrong_signer`).
+
+
 ## 3.19.0 — 2026-12-08
 
 - **`receipt close-cover CLOSE... [--explain]`**: given a set of closings, reports which records they

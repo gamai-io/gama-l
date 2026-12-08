@@ -7303,6 +7303,16 @@ def receipt_main(argv=None) -> int:
     cd_.add_argument("--chain", default=None,
                      help="comma-separated ancestor files, root first; every hop must narrow")
     cd_.add_argument("--pubkey", default=None)
+    mg = sub.add_parser("merge", help="merge two copies when one extends the other; refuse if diverged")
+    mg.add_argument("a")
+    mg.add_argument("b")
+    mg.add_argument("--out", required=True)
+    mg.add_argument("--proof", default=None, help="write the merge proof here")
+    mg.add_argument("--key", default=None, help="sign the merge proof")
+    mgv = sub.add_parser("merge-verify", help="check a merge proof against the merged ledger")
+    mgv.add_argument("proof")
+    mgv.add_argument("--ledger", required=True)
+    mgv.add_argument("--pubkey", default=None)
     df = sub.add_parser("diff", help="compare two ledgers: shared prefix, first divergence, extras")
     df.add_argument("a")
     df.add_argument("b")
@@ -7458,6 +7468,38 @@ def receipt_main(argv=None) -> int:
             result["ok"] = result["ok"] and verdict["ok"]
             if not verdict["ok"]:
                 result["problems"] = result["problems"] + verdict["problems"]
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["ok"] else 1
+
+    if a.action in ("merge", "merge-verify"):
+        if a.action == "merge":
+            for path in (a.a, a.b):
+                if not os.path.exists(path):
+                    print("receipt merge: no such file: %s" % path, file=sys.stderr)
+                    return 2
+            seed = None
+            if a.key:
+                raw = pathlib.Path(a.key).read_bytes()
+                seed = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
+            result = R.merge_files(a.a, a.b, a.out, seed)
+            if not result["ok"]:
+                print(json.dumps(result, ensure_ascii=False))
+                return 1
+            if a.proof:
+                with open(a.proof, "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps(result["proof"], ensure_ascii=False) + "\n")
+            print(json.dumps(result["proof"], ensure_ascii=False))
+            return 0
+        try:
+            proof = json.loads(pathlib.Path(a.proof).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print("receipt merge-verify: %s" % exc, file=sys.stderr)
+            return 2
+        key = None
+        if a.pubkey:
+            raw = pathlib.Path(a.pubkey).read_bytes()
+            key = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
+        result = R.verify_merge(proof, a.ledger, key)
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
 
