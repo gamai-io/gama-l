@@ -47,6 +47,12 @@ decision, executes once, and emits a receipt that anyone can check offline.
 - **failures that say what to do**: `receipt verify|audit|close-verify|doc-chain|close-pack-verify
   --explain` prints one line per failure — what was being checked, what failed, and the command that
   settles it — instead of a bare code
+- **a journal, a ledger and a lock** (`gama_journal`): `receipt journal-post J ENTRY.json` appends a
+  balanced, numbered, chained entry (debits must equal credits; one side per line);
+  `receipt journal-balance J [--period 2026-12]` is the trial balance computed from it;
+  `receipt journal-lock J --period 2026-12` closes the month, after which an entry dated inside it is
+  refused with `period_locked` and the journal is left byte-for-byte unchanged;
+  `receipt journal-gm J` writes the journal as `prove` statements so it also lives in the receipt chain
 - **checked in a tab, not on our server**: `docs/verify.html` is one static file — drop a `.gamab` on
   it and it checks the manifest digests, every receipt hash, the chain, `close_id`, the total and the
   Ed25519 signature with WebCrypto, all locally (tested in headless Chromium: 10 checks PASS on a good

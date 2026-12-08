@@ -7413,6 +7413,22 @@ def receipt_main(argv=None) -> int:
     pk.add_argument("--to", dest="end", type=int, default=None)
     pk.add_argument("--key", default=None)
     pk.add_argument("--witness", default=None, help="a stored witness answer to include")
+    jp = sub.add_parser("journal-post", help="append a balanced journal entry (refused if the period is locked)")
+    jp.add_argument("journal")
+    jp.add_argument("entry", help="a JSON file: {date, description, lines:[{account,debit|credit}]}")
+    jb = sub.add_parser("journal-balance", help="trial balance from the journal")
+    jb.add_argument("journal")
+    jb.add_argument("--period", default=None)
+    jl = sub.add_parser("journal-lock", help="close a month: no further entries may be dated in it")
+    jl.add_argument("journal")
+    jl.add_argument("--period", required=True)
+    jl.add_argument("--key", default=None)
+    jv = sub.add_parser("journal-check", help="verify the journal as a book: hashes, links, balance")
+    jv.add_argument("journal")
+    jv.add_argument("--explain", action="store_true")
+    jg = sub.add_parser("journal-gm", help="write the journal as .gm prove statements")
+    jg.add_argument("journal")
+    jg.add_argument("--out", default=None)
     wp = sub.add_parser("run-wrap", help="run a command and leave a signed receipt for it")
     wp.add_argument("--tool", required=True, help="the name this call is known by")
     wp.add_argument("--ledger", default=None, help="defaults to $GAMA_L_PROOF_LEDGER")
@@ -7707,6 +7723,51 @@ def receipt_main(argv=None) -> int:
                 print("  " + line)
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
+
+    if a.action.startswith("journal-"):
+        import gama_journal
+        try:
+            if a.action == "journal-post":
+                if not os.path.exists(a.entry):
+                    print("journal-post: no such file: %s" % a.entry, file=sys.stderr)
+                    return 2
+                record = gama_journal.post(a.journal,
+                                           json.loads(pathlib.Path(a.entry).read_text(encoding="utf-8")))
+                print(json.dumps(record, ensure_ascii=False))
+                return 0
+            if a.action == "journal-balance":
+                result = gama_journal.balance(a.journal, a.period)
+                print(json.dumps(result, ensure_ascii=False))
+                return 0 if result["ok"] else 1
+            if a.action == "journal-lock":
+                seed = None
+                if a.key:
+                    raw = pathlib.Path(a.key).read_bytes()
+                    seed = raw if len(raw) == 32 else bytes.fromhex(
+                        raw.decode("utf-8", "ignore").strip())
+                print(json.dumps(gama_journal.lock_period(a.journal, a.period, seed),
+                                 ensure_ascii=False))
+                return 0
+            if a.action == "journal-check":
+                result = gama_journal.verify(a.journal)
+                if getattr(a, "explain", False) and result.get("problems"):
+                    import gama_explain
+                    for line in gama_explain.to_lines([p["error"] for p in result["problems"]]):
+                        print("  " + line)
+                print(json.dumps(result, ensure_ascii=False))
+                return 0 if result["ok"] else 1
+            text = gama_journal.to_program(a.journal)
+            if a.out:
+                with open(a.out, "w", encoding="utf-8") as fh:
+                    fh.write(text)
+            sys.stdout.write(text)
+            return 0
+        except gama_journal.JournalError as exc:
+            print("receipt %s: %s" % (a.action, exc), file=sys.stderr)
+            return 2
+        except (OSError, ValueError) as exc:
+            print("receipt %s: %s" % (a.action, exc), file=sys.stderr)
+            return 2
 
     if a.action == "run-wrap":
         import gama_wrap

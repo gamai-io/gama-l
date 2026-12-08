@@ -88,6 +88,14 @@ EXPLANATIONS = {
     "import_bad_map": ("the mapping does not say which column is which, or how numbers are written",
                        "name `delimiter`, `decimal`, `thousands` and `columns.amount` in the map"),
     "import_empty": ("the file has no data rows", "check the delimiter and the header"),
+    "period_locked": ("the month is closed; a new entry inside it would change a balance somebody "
+                      "already signed", "post into the next open period, or unlock deliberately"),
+    "journal_unbalanced": ("the entry's debits and credits do not cancel",
+                           "fix the lines; a journal does not take a rounding plug"),
+    "journal_bad_line": ("a line has both a debit and a credit, or neither",
+                         "one line, one side"),
+    "journal_scale": ("an amount has more decimals than the currency allows",
+                      "round with gama_money before posting"),
     "total_mismatch": ("the closing's total is not what its receipts add up to",
                       "gama-l receipt close-verify CLOSE --ledger LEDGER"),
 }

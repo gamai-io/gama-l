@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.29.0 — 2026-12-08
+
+- **Journal, ledger and period lock** (`gama_journal`): `receipt journal-post J ENTRY.json` appends a
+  balanced entry — one side per line, debits equal credits, decimals within the currency — numbered
+  `YYYYMM-NNNN` and chained to the previous entry. `receipt journal-balance J [--period]` computes the
+  trial balance from the journal (not from the receipts), `receipt journal-check J [--explain]` verifies
+  the chain, the numbering and every entry's balance, and `receipt journal-gm J` writes the journal as
+  `prove` statements so the same facts also live in the receipt chain.
+- **`receipt journal-lock J --period 2026-12 [--key]`**: writes `<journal>.locks.jsonl` naming the
+  period, the entry count and the head it covered (signed when a key is given). After that, an entry
+  dated inside the period is refused with `period_locked` and the journal is not touched — a lock that
+  only warned would be a suggestion, not a control.
+
+
 ## 3.28.1 — 2026-12-08
 
 - Fix: `verify.html` was copied into `gama_l_docs/` but the wheel's package data listed only
