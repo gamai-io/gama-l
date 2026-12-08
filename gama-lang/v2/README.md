@@ -119,7 +119,7 @@ decision, executes once, and emits a receipt that anyone can check offline.
 - **token-lean forms**: `x = 1` or `x: Int = 1` (no `let`) and `fn double(n: Int) -> Int = n * 2`
   (no braces, no `return`); on a three-line program that is 13 tokens instead of 19
 - **`gama-l serve`** starts a local HTTP service and a playground page (`/`), so an agent that is
-  not Python can `POST /check`, `POST /run`, `POST /close`, `POST /audit` and `GET /schema`; `/run`
+  not Python can `POST /check`, `POST /run`, `POST /close`, `POST /audit`, `POST /pack`, `POST /merge` and `GET /schema`; `/run`
   returns the receipts and the verifier's verdict, `/close` returns the closing body (unwrapped from
   `{"ok", "close"}` so its `close_id` stays verifiable), and no endpoint will sign — the key stays
   where the CLI is

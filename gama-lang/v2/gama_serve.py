@@ -117,7 +117,7 @@ def _make_handler(gamal2_module, token: str):
                 _json_response(self, 401, {"ok": False, "error": "unauthorized"})
                 return
             body = self._body()
-            if self.path in ("/close", "/audit", "/pack"):
+            if self.path in ("/close", "/audit", "/pack", "/merge"):
                 _json_response(self, 200, _ledger_op(self.path, body))
                 return
             source = body.get("source")
@@ -152,6 +152,23 @@ def _ledger_op(path: str, body: dict) -> dict:
             import gama_receipt
             return gama_receipt.audit_file(ledger, body.get("anchor"))
         import gama_close
+        if path == "/merge":
+            import gama_receipt
+            other = body.get("b")
+            out = body.get("out")
+            if not isinstance(other, str) or not isinstance(out, str):
+                return {"ok": False, "error": "b and out are required"}
+            for candidate in (ledger, other):
+                if not os.path.exists(candidate):
+                    return {"ok": False, "error": "no such ledger: %s" % candidate}
+            result = gama_receipt.merge_files(ledger, other, out)
+            if result["ok"] and body.get("proof"):
+                try:
+                    with open(str(body["proof"]), "w", encoding="utf-8") as fh:
+                        fh.write(json.dumps(result["proof"], ensure_ascii=False) + "\n")
+                except OSError as exc:
+                    return {"ok": False, "error": "proof: %s" % exc}
+            return result
         if path == "/pack":
             import gama_pack
             out = body.get("out")

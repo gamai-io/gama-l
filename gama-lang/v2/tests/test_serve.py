@@ -142,6 +142,41 @@ class ServeTests(unittest.TestCase):
             self.assertIn("close.json", body["manifest"]["files"])
             self.assertTrue(gama_pack.verify(str(Path(tmp) / "pack"))["ok"])
 
+    def test_merge_over_http_takes_the_longer_copy_and_refuses_divergence(self):
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            short = str(base / "a.jsonl")
+            long_ = str(base / "b.jsonl")
+            (base / "p.gm").write_text("prove a = { x: 1 }\nprove b = { x: 2 }\n")
+            subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "run", "p.gm"], cwd=str(base),
+                           capture_output=True,
+                           env=dict(os.environ, PYTHONPATH=str(ROOT), GAMA_L_PROOF_LEDGER=short))
+            (base / "p.gm").write_text("prove a = { x: 1 }\nprove b = { x: 2 }\nprove c = { x: 3 }\n")
+            subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "run", "p.gm"], cwd=str(base),
+                           capture_output=True,
+                           env=dict(os.environ, PYTHONPATH=str(ROOT), GAMA_L_PROOF_LEDGER=long_))
+            merged = str(base / "m.jsonl")
+            status, body = self._post("/merge", {"ledger": short, "b": long_, "out": merged,
+                                                 "proof": str(base / "proof.json")})
+            self.assertEqual(status, 200)
+            self.assertTrue(body["ok"], body)
+            self.assertEqual(body["proof"]["taken_from"], "b")
+            self.assertTrue((base / "proof.json").exists())
+
+            tampered = base / "t.jsonl"
+            lines = (base / "b.jsonl").read_text().splitlines()
+            record = json.loads(lines[1])
+            record["value"] = {"x": 9}
+            lines[1] = json.dumps(record)
+            tampered.write_text("\n".join(lines) + "\n")
+            status, body = self._post("/merge", {"ledger": short, "b": str(tampered),
+                                                 "out": str(base / "no.jsonl")})
+            self.assertEqual(status, 200)
+            self.assertFalse(body["ok"])
+            self.assertIn(body["error"], ("merge_hash_mismatch", "merge_diverged"))
+
     def test_a_missing_source_is_a_400(self):
         status, body = self._post("/check", {})
         self.assertEqual(status, 400)
@@ -180,6 +215,7 @@ class ServeTokenTests(ServeTests):
     test_close_refuses_a_missing_ledger_and_a_non_amount_receipt = None
     test_audit_over_http_reports_a_missing_seq_as_chain_shape = None
     test_pack_over_http_writes_a_verifiable_package = None
+    test_merge_over_http_takes_the_longer_copy_and_refuses_divergence = None
 
 
 if __name__ == "__main__":

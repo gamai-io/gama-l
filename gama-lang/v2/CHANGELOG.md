@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.31.0 — 2026-12-08
+
+- **`POST /merge`** on `gama-l serve`: `{ledger, b, out, proof?}` merges two copies over HTTP using the
+  same rule as the CLI — only when one is an extension of the other, refusing `merge_diverged` or
+  `merge_hash_mismatch` otherwise, and writing the proof when a path is given. A refusal is HTTP 200
+  with `ok: false`, because it is an answer, not a transport failure.
+- This closes the last item on the roadmap the four agents and two sisters produced; the leftovers are
+  GOST 34.10-2012 (needs RFC 6986 vectors) and the first external user.
+
+
 ## 3.30.3 — 2026-12-08
 
 - **Removed `gama-os/`.** Both sisters' review said the same thing: a 36 KB kiosk installer described
