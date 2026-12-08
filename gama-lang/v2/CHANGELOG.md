@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.33.0 — 2026-12-09
+
+- **GOST R 34.10-2012 verification** (`gama_gost.verify`, `verify_e`), over the curve and parameters
+  of the RFC 7091 test example, with Streebog-256 as the hash. Every number in the RFC's example is
+  reproduced: `k*P` equals the published `C`, `d*P` equals the published `Q`, `v`, `z1`, `z2` match,
+  and the published `(r, s)` verifies — while a signature with one bit flipped does not.
+- **`sigalg` knows the name**: `receipt sigalg verify --alg gost-2012-256` now works, so the scheme
+  registry no longer has a name without an implementation.
+- Honest limits: the parameters are the RFC's test set, not the `id-tc26-gost-3410-12-256` sets used
+  in production; `verify(message)` reduces the Streebog digest as a big-endian integer modulo q (that
+  convention is stated in the docstring); nothing here signs, and no receipt is signed with GOST.
+
+
 ## 3.32.1 — 2026-12-08
 
 - **Fix: Streebog padding order.** 3.32.0 wrote `0x01` before the zeros; RFC 6986 section 9 says

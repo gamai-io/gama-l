@@ -166,3 +166,96 @@ def streebog256(data: bytes) -> bytes:
     h = _g(0, h, n)
     h = _g(0, h, sigma)
     return h.to_bytes(64, "big")[:32]
+
+
+# --------------------------------------------------------------------------- GOST R 34.10-2012
+# Parameters of the test example in RFC 7091 section 7.1 (decimal and hex given there; these are the
+# hex values, transcribed from the same document as the hash tables).
+P = 0x8000000000000000000000000000000000000000000000000000000000000431
+A_CURVE = 0x7
+B_CURVE = 0x5FBFF498AA938CE739B8E022FBAFEF40563F6E6A3472FC2A514C0CE9DAE23B7E
+M_ORDER = 0x8000000000000000000000000000000150FE8A1892976154C59CFC193ACCF5B3
+Q = 0x8000000000000000000000000000000150FE8A1892976154C59CFC193ACCF5B3
+PX = 0x2
+PY_ = 0x8E2A8A0E65147D4BD6316030E16D19C85C97F0A9CA267122B96ABBCEA7E8FC8
+
+
+class GostError(ValueError):
+    pass
+
+
+def _inv(x: int, modulus: int) -> int:
+    return pow(x % modulus, modulus - 2, modulus)
+
+
+def _add(p1, p2):
+    if p1 is None:
+        return p2
+    if p2 is None:
+        return p1
+    x1, y1 = p1
+    x2, y2 = p2
+    if x1 == x2 and (y1 + y2) % P == 0:
+        return None
+    if p1 == p2:
+        if y1 == 0:
+            return None
+        lam = (3 * x1 * x1 + A_CURVE) * _inv(2 * y1, P) % P
+    else:
+        lam = (y2 - y1) * _inv(x2 - x1, P) % P
+    x3 = (lam * lam - x1 - x2) % P
+    return (x3, (lam * (x1 - x3) - y1) % P)
+
+
+def _mul(k: int, point):
+    result = None
+    addend = point
+    while k:
+        if k & 1:
+            result = _add(result, addend)
+        addend = _add(addend, addend)
+        k >>= 1
+    return result
+
+
+def _decode_point(data: bytes) -> tuple:
+    if len(data) == 64:
+        return (int.from_bytes(data[:32], "big"), int.from_bytes(data[32:], "big"))
+    if len(data) == 65 and data[0] == 4:
+        return (int.from_bytes(data[1:33], "big"), int.from_bytes(data[33:], "big"))
+    raise GostError("public key must be 04||X||Y or raw X||Y (64 bytes)")
+
+
+def _decode_signature(data: bytes) -> tuple:
+    if len(data) == 64:
+        return int.from_bytes(data[:32], "big"), int.from_bytes(data[32:], "big")
+    raise GostError("a GOST signature is exactly 64 bytes (r||s)")
+
+
+def verify_e(public_key: bytes, signature: bytes, e: int) -> bool:
+    """Verification with the precomputed integer `e` (RFC 7091 section 6.2, steps 4-7)."""
+    try:
+        point = _decode_point(public_key)
+        r, s = _decode_signature(signature)
+    except GostError:
+        return False
+    if not (0 < r < Q and 0 < s < Q):
+        return False
+    e = e % Q or 1
+    v = _inv(e, Q)
+    z1 = s * v % Q
+    z2 = (-r * v) % Q
+    c = _add(_mul(z1, (PX, PY_)), _mul(z2, point))
+    if c is None:
+        return False
+    return c[0] % Q == r
+
+
+def verify(public_key: bytes, signature: bytes, message: bytes) -> bool:
+    """Verify a GOST R 34.10-2012 signature over `message` with Streebog-256.
+
+    The hash is read as a big-endian integer and reduced modulo q, which is the convention this
+    module implements and states: the digest bytes are the vector with the high-order bits first.
+    """
+    digest = streebog256(message)
+    return verify_e(public_key, signature, int.from_bytes(digest, "big"))

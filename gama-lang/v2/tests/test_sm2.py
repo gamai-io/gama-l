@@ -80,8 +80,8 @@ class Sm2Tests(unittest.TestCase):
 
 
 class RegistryTests(unittest.TestCase):
-    def test_the_registry_names_both_schemes(self):
-        self.assertEqual(SA.list_algorithms(), ["ed25519", "sm2-sm3"])
+    def test_the_registry_names_every_scheme_it_implements(self):
+        self.assertEqual(SA.list_algorithms(), ["ed25519", "gost-2012-256", "sm2-sm3"])
 
     def test_an_unknown_scheme_is_refused_not_ignored(self):
         with self.assertRaises(SA.SigAlgError):

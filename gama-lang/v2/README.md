@@ -19,9 +19,11 @@ decision, executes once, and emits a receipt that anyone can check offline.
   `prove` is signed with Ed25519 over the same bytes the hash covers; `receipt verify` checks it and
   `GAMA_L_PROOF_PUBKEY` pins the signer. Without a key the ledger stays HMAC or unsigned, exactly as
   before
-- **Streebog** (`gama_gost.streebog256`): the GOST R 34.11-2012 256-bit digest, with the tables
-  transcribed from RFC 6986 and the standard's own example as the test — the hash half of the
-  Russian signature that `sig_alg: gost-2012-256` will need
+- **Streebog and GOST signatures** (`gama_gost`): the GOST R 34.11-2012 256-bit digest and
+  GOST R 34.10-2012 verification, tables and parameters transcribed from RFC 6986 and RFC 7091, tested
+  against both RFCs' own vectors (the generator, `d*P`, `v`, `z1`, `z2` and the accepted signature).
+  `receipt sigalg verify --alg gost-2012-256` uses it; the RFC test-parameter curve is what is
+  implemented, not the `id-tc26` parameter sets
 - **a second signature scheme**: `receipt sigalg verify --alg sm2-sm3 --pubkey KEY --sig SIG --msg M`
   verifies SM2 over SM3 (GB/T 32918, GM/T 0003) in plain Python, including the standard user id and
   SPKI/PEM keys — checked against signatures made by OpenSSL, not by us. `receipt sigalg list` names
