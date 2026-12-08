@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.32.1 — 2026-12-08
+
+- **Fix: Streebog padding order.** 3.32.0 wrote `0x01` before the zeros; RFC 6986 section 9 says
+  `0^(511-|M|) || 1 || M`, so the zeros come first. The RFC's first example is 63 bytes long, which is
+  the one length where the two orders coincide — it passed, and every other length was wrong. Found by
+  adding the RFC's second example (72 bytes, two blocks); both vectors now pass.
+- Empty input now hashes to `bbe19c8d…`, not the value 3.32.0 produced. No user of 3.32.0 existed.
+
+
 ## 3.32.0 — 2026-12-08
 
 - **Streebog (`gama_gost.streebog256`)**: GOST R 34.11-2012, 256-bit digest. The Pi substitution, Tau

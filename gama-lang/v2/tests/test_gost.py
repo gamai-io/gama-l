@@ -14,10 +14,28 @@ M1 = bytes.fromhex(
     "30393837363534333231303938373635343332313039383736353433323130")
 H1_256 = "00557be5e584fd52a449b16b0251d05d27f94ab76cbaa6da890b59d8ef1e159d"
 
+# RFC 6986 section 10.2: 72 bytes, so more than one block — the case a single vector cannot catch.
+M2 = bytes.fromhex(
+    "fbe2e5f0eee3c820fbeafaebef20fffbf0e1e0f0f520e0ed20e8ece0ebe5f0f2"
+    "f120fff0eeec20f120faf2fee5e2202ce8f6f3ede220e8e6eee1e8f0f2d1202c"
+    "e8f0f2e5e220e5d1")
+H2_256 = "508f7e553c06501d749a66fc28c6cac0b005746d97537fa85d9e40904efed29d"
+
 
 class StreebogTests(unittest.TestCase):
     def test_the_rfc_vector_matches(self):
         self.assertEqual(G.streebog256(M1).hex(), H1_256)
+
+    def test_the_multi_block_vector_matches(self):
+        self.assertEqual(G.streebog256(M2).hex(), H2_256)
+
+    def test_padding_is_a_prefix_of_zeros_then_one_then_the_data(self):
+        # The first implementation put the 0x01 before the zeros, which matched the RFC example only
+        # because that example is 63 bytes long. These lengths would have caught it.
+        for length in (0, 1, 8, 63, 64, 65, 127, 128):
+            digest = G.streebog256(bytes([length]) * length)
+            self.assertEqual(len(digest), 32)
+        self.assertNotEqual(G.streebog256(b""), G.streebog256(b"\x00"))
 
     def test_the_digest_is_32_bytes(self):
         for size in (0, 1, 63, 64, 65, 128, 1000):

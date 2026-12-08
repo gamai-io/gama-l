@@ -157,10 +157,9 @@ def streebog256(data: bytes) -> bytes:
         h = _g(n, h, _int(block))
         n = (n + 512) & MASK
         sigma = (sigma + _int(block)) & MASK
-    if tail:
-        padding = b"\x01" + b"\x00" * (63 - len(tail)) + tail
-    else:
-        padding = b"\x01" + b"\x00" * 63
+    # RFC section 9: m = 0^(511-|M|) || 1 || M, and the zeros come *before* the one. For a
+    # byte-aligned tail of k bytes that is (63-k) zero bytes, then 0x01, then the k bytes.
+    padding = b"\x00" * (63 - len(tail)) + b"\x01" + tail
     h = _g(n, h, _int(padding))
     n = (n + len(tail) * 8) & MASK
     sigma = (sigma + _int(padding)) & MASK
