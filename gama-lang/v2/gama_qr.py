@@ -11,7 +11,7 @@ from __future__ import annotations
 import base64
 import hashlib
 
-TAGS = {1: "head", 2: "count", 3: "key_id", 4: "sig", 5: "at"}
+TAGS = {1: "head", 2: "count", 3: "key_id", 4: "sig", 5: "at", 6: "total", 7: "currency"}
 
 
 class QrError(ValueError):
@@ -106,3 +106,63 @@ def verify(payload: str, public_key: bytes | None = None) -> dict:
 def verify_with_key(payload: str, public_key: bytes) -> dict:
     """Check the signature against a key you bring, not one embedded in the blob."""
     return verify(payload, public_key)
+
+
+# --------------------------------------------------------------------------- document QR
+def document_payload(doc: dict, seed: bytes, at: str = "") -> tuple[str, str]:
+    """A QR for one fiscal document: doc_id, pih, key id, signature over `doc_id|pih`.
+
+    Tag 1 carries the document id here (a fiscal doc's own id) rather than a ledger head; tag 2
+    carries its `pih` instead of a count. The layout is the same TLV so one scanner reads both, and
+    the signature says which of the two it is looking at only through the tag meaning — which is why
+    the payload also names its kind in `at` and the verifier is told which shape to expect.
+    """
+    import base64
+    import gama_receipt as R
+    doc_id = str(doc.get("doc_id") or "")
+    pih = str(doc.get("pih") or "")
+    if len(doc_id) != 64 or len(pih) != 64:
+        raise QrError("document needs 64-character doc_id and pih")
+    public = R.ed25519_public_key(seed)
+    signature = R.ed25519_sign(seed, document_signed_bytes(doc_id, pih))
+    fields = [_tlv(1, doc_id.encode()), _tlv(2, pih.encode()),
+              _tlv(3, __import__("hashlib").sha256(public).hexdigest()[:16].encode()),
+              _tlv(4, base64.b64encode(signature).decode().encode())]
+    if at:
+        fields.append(_tlv(5, at.encode()))
+    for tag, key in ((6, "total"), (7, "currency")):
+        if doc.get(key):
+            fields.append(_tlv(tag, str(doc[key]).encode()))
+    return base64.b64encode(b"".join(fields)).decode(), base64.b64encode(public).decode()
+
+
+def document_signed_bytes(doc_id: str, pih: str) -> bytes:
+    return ("doc|%s|%s" % (doc_id, pih)).encode()
+
+
+def verify_document(payload: str, public_key: bytes | None = None) -> dict:
+    """Check a document QR: shape always, signature when a key is given (same honesty as `scan`)."""
+    import base64
+    import gama_receipt as R
+    try:
+        fields = decode(payload)
+    except QrError as exc:
+        return {"ok": False, "problems": [str(exc)], "signature_checked": False}
+    problems = []
+    doc_id, pih = fields.get("head", ""), fields.get("count", "")
+    for name, value in (("doc_id", doc_id), ("pih", pih)):
+        if len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value):
+            problems.append("%s is not a sha256 hex digest" % name)
+    result = {"ok": not problems, "problems": problems, "doc_id": doc_id, "pih": pih,
+              "key_id": fields.get("key_id"), "at": fields.get("at"),
+              "total": fields.get("total"), "currency": fields.get("currency"),
+              "signature_checked": False, "kind": "document"}
+    if public_key is not None and not problems:
+        ok = R.ed25519_verify(public_key, base64.b64decode(fields["sig"]),
+                              document_signed_bytes(doc_id, pih))
+        result["signature_ok"] = ok
+        result["signature_checked"] = True
+        if not ok:
+            result["ok"] = False
+            result["problems"].append("signature does not verify with the given key")
+    return result

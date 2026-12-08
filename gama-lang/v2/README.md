@@ -36,6 +36,9 @@ decision, executes once, and emits a receipt that anyone can check offline.
   decimal strings in a known currency — a float, a missing amount, a third decimal in BAM or two
   currencies in one account is refused (`close_float_amount`, `close_not_amount`, `close_scale`,
   `close_mixed_currency`) rather than summed into a wrong total
+- **a document QR**: `receipt doc-qr DOC --key K` puts one invoice's `doc_id`, `pih`, `total` and
+  currency into the same TLV a scanner already reads (376 characters), signed over `doc_id|pih`;
+  `receipt doc-scan --pubkey` verifies it, and without a key it says `signature_checked: false`
 - **a fiscal document chain** (`gama-l.invoice/1`): `receipt doc-chain FILE --seal OUT` assigns each
   document a `pih` (previous id, 64 zeros for the first) and a `doc_id` = digest of the canonical
   document including `pih`; `receipt doc-chain` then reports `doc_id_mismatch`, `broken_chain`,

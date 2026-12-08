@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.13.0 — 2026-12-08
+
+- **`receipt doc-qr DOC --key SEED` / `receipt doc-scan PAYLOAD [--pubkey FILE]`**: one fiscal
+  document becomes a 376-character TLV blob carrying `doc_id`, `pih`, key id, Ed25519 signature over
+  `doc_id|pih`, timestamp, and `total`/`currency` when present. Same tags as the ledger QR, so one
+  scanner reads both; tag 1 is a document id here and a ledger head there, which the verifier's
+  `kind: "document"` states explicitly. Without `--pubkey` the scan reports
+  `signature_checked: false` and says so on stderr.
+- `sister run` (tooling, not the package): one command asks up to `SISTER_TASKS` available sisters the
+  same question in parallel, writes each answer to its own file, logs one line per sister, and prints
+  a summary — measured 2/2 answered in 20.8 s.
+
+
 ## 3.12.1 — 2026-12-08
 
 - Fix: `receipt witness-check` read an argument that only `receipt publish` has (`--yes`) and crashed

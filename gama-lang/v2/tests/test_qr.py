@@ -70,6 +70,35 @@ class QrTests(unittest.TestCase):
         result = gama_qr.verify(broken)
         self.assertFalse(result["ok"])
 
+    def test_a_document_payload_round_trips_and_is_signed_over_doc_id_and_pih(self):
+        doc = {"doc_id": "a" * 64, "pih": "b" * 64, "total": "117.00", "currency": "BAM"}
+        payload, public_b64 = gama_qr.document_payload(doc, self.seed)
+        result = gama_qr.verify_document(payload, self.public)
+        self.assertTrue(result["ok"], result)
+        self.assertTrue(result["signature_ok"])
+        self.assertEqual(result["doc_id"], doc["doc_id"])
+        self.assertEqual(result["total"], "117.00")
+        self.assertEqual(base64.b64decode(public_b64), self.public)
+
+    def test_swapping_the_pih_breaks_a_document_signature(self):
+        doc = {"doc_id": "a" * 64, "pih": "b" * 64}
+        payload, _ = gama_qr.document_payload(doc, self.seed)
+        raw = base64.b64decode(payload).replace(b"b" * 64, b"c" * 64)
+        result = gama_qr.verify_document(base64.b64encode(raw).decode(), self.public)
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["signature_ok"])
+
+    def test_a_document_without_ids_is_refused(self):
+        with self.assertRaises(gama_qr.QrError):
+            gama_qr.document_payload({"doc_id": "short", "pih": "b" * 64}, self.seed)
+
+    def test_a_document_without_a_key_is_only_shape_checked(self):
+        doc = {"doc_id": "a" * 64, "pih": "b" * 64}
+        payload, _ = gama_qr.document_payload(doc, self.seed)
+        result = gama_qr.verify_document(payload)
+        self.assertTrue(result["ok"])
+        self.assertFalse(result["signature_checked"])
+
     def test_the_cli_emits_and_scans(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)

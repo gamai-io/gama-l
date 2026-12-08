@@ -7336,6 +7336,13 @@ def receipt_main(argv=None) -> int:
     sc = sub.add_parser("scan", help="verify a QR payload, optionally against a pinned key")
     sc.add_argument("payload")
     sc.add_argument("--pubkey", default=None)
+    dq = sub.add_parser("doc-qr", help="emit a signed TLV blob for one fiscal document")
+    dq.add_argument("path")
+    dq.add_argument("--key", required=True)
+    dq.add_argument("--out", default=None)
+    ds = sub.add_parser("doc-scan", help="verify a document QR, optionally against a pinned key")
+    ds.add_argument("payload")
+    ds.add_argument("--pubkey", default=None)
     an = sub.add_parser("anchor", help="write {head, count, at} for a ledger so truncation is visible")
     an.add_argument("path")
     an.add_argument("--out", default=None)
@@ -7557,6 +7564,42 @@ def receipt_main(argv=None) -> int:
             raw = pathlib.Path(a.pubkey).read_bytes()
             key = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
         result = gama_qr.verify(a.payload, key)
+        if key is None:
+            print("note: signature not verified (pass --pubkey FILE); the blob is only checked for shape",
+                  file=sys.stderr)
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["ok"] else 1
+
+    if a.action in ("doc-qr", "doc-scan"):
+        import gama_qr
+        if a.action == "doc-qr":
+            if not os.path.exists(a.path):
+                print("receipt doc-qr: no such file: %s" % a.path, file=sys.stderr)
+                return 2
+            raw = pathlib.Path(a.key).read_bytes()
+            seed = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
+            try:
+                doc = json.loads(pathlib.Path(a.path).read_text(encoding="utf-8"))
+                payload, _public = gama_qr.document_payload(
+                    doc, seed,
+                    __import__("datetime").datetime.now(
+                        __import__("datetime").timezone.utc).isoformat(timespec="seconds"))
+            except gama_qr.QrError as exc:
+                print("receipt doc-qr: %s" % exc, file=sys.stderr)
+                return 2
+            except ValueError as exc:
+                print("receipt doc-qr: not JSON: %s" % exc, file=sys.stderr)
+                return 2
+            if a.out:
+                with open(a.out, "w", encoding="utf-8") as fh:
+                    fh.write(payload + "\n")
+            print(payload)
+            return 0
+        key = None
+        if a.pubkey:
+            raw = pathlib.Path(a.pubkey).read_bytes()
+            key = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
+        result = gama_qr.verify_document(a.payload, key)
         if key is None:
             print("note: signature not verified (pass --pubkey FILE); the blob is only checked for shape",
                   file=sys.stderr)
