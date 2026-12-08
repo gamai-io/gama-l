@@ -47,6 +47,11 @@ decision, executes once, and emits a receipt that anyone can check offline.
 - **failures that say what to do**: `receipt verify|audit|close-verify|doc-chain|close-pack-verify
   --explain` prints one line per failure — what was being checked, what failed, and the command that
   settles it — instead of a bare code
+- **one file for a reviewer**: `receipt bundle LEDGER --out review.gamab --key K` writes a single
+  reproducible zip (closing, the receipts it sums, a README, a manifest); `receipt verify-bundle
+  review.gamab --pubkey issuer.pub --require-signature` checks it with no ledger, no directory, and
+  no network — a changed byte is reported as `file_changed: receipts.jsonl`, an extra member as
+  `unexpected_file`
 - **a package a reviewer can carry**: `receipt close-pack LEDGER --out DIR --key K` writes
   `close.json`, the exact `receipts.jsonl` it sums, and a `manifest.json` of their sha256 and sizes;
   `receipt close-pack-verify DIR` recomputes the closing from the receipts alone and names any file

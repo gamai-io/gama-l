@@ -7413,6 +7413,20 @@ def receipt_main(argv=None) -> int:
     pk.add_argument("--to", dest="end", type=int, default=None)
     pk.add_argument("--key", default=None)
     pk.add_argument("--witness", default=None, help="a stored witness answer to include")
+    bd = sub.add_parser("bundle", help="write one .gamab file a reviewer can be sent")
+    bd.add_argument("path")
+    bd.add_argument("--out", required=True)
+    bd.add_argument("--key", default=None)
+    bd.add_argument("--from", dest="start", type=int, default=None)
+    bd.add_argument("--to", dest="end", type=int, default=None)
+    bd.add_argument("--period", default=None)
+    bd.add_argument("--witness", default=None)
+    bd.add_argument("--documents", default=None, help="a documents.jsonl chain to include")
+    bv = sub.add_parser("verify-bundle", help="check one .gamab without the original ledger")
+    bv.add_argument("path")
+    bv.add_argument("--pubkey", default=None)
+    bv.add_argument("--require-signature", action="store_true")
+    bv.add_argument("--explain", action="store_true")
     pkv = sub.add_parser("close-pack-verify", help="check a reviewer package offline")
     pkv.add_argument("path")
     pkv.add_argument("--pubkey", default=None)
@@ -7679,6 +7693,42 @@ def receipt_main(argv=None) -> int:
             import gama_explain
             codes = ["close_gap"] if result["gaps"] else []
             for line in gama_explain.to_lines(codes):
+                print("  " + line)
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["ok"] else 1
+
+    if a.action in ("bundle", "verify-bundle"):
+        import gama_pack
+        if a.action == "bundle":
+            if not os.path.exists(a.path):
+                print("receipt bundle: no such file: %s" % a.path, file=sys.stderr)
+                return 2
+            seed = None
+            if a.key:
+                raw = pathlib.Path(a.key).read_bytes()
+                seed = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
+            witness = None
+            if a.witness:
+                witness = json.loads(pathlib.Path(a.witness).read_text(encoding="utf-8"))
+            try:
+                manifest = gama_pack.write_bundle(a.path, a.out, seed, a.start, a.end, a.period,
+                                                  witness, a.documents)
+            except gama_close.CloseError as exc:
+                print("receipt bundle: %s" % exc, file=sys.stderr)
+                return 2
+            print(json.dumps(manifest, ensure_ascii=False))
+            return 0
+        key = None
+        if a.pubkey:
+            raw = pathlib.Path(a.pubkey).read_bytes()
+            key = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
+        result = gama_pack.verify_bundle(a.path, key)
+        if a.require_signature and not result.get("signed"):
+            result["ok"] = False
+            result.setdefault("problems", []).append("missing_signature")
+        if getattr(a, "explain", False) and result.get("problems"):
+            import gama_explain
+            for line in gama_explain.to_lines(result["problems"]):
                 print("  " + line)
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1

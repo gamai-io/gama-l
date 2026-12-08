@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.25.0 — 2026-12-08
+
+- **`receipt bundle LEDGER --out review.gamab [--key] [--period|--from/--to] [--witness]
+  [--documents]`**: one reproducible zip (fixed 1980 timestamps, so the same inputs give the same
+  bytes) holding `close.json`, `receipts.jsonl`, `manifest.json`, a plain `README.txt` and optionally
+  `witness.json` / `documents.jsonl`. A reviewer is emailed a file, not a directory tree.
+- **`receipt verify-bundle FILE [--pubkey] [--require-signature] [--explain]`**: unpacks into a temp
+  directory, refuses any member that is not on the list (`unexpected_file`), refuses anything over
+  64 MB, and runs the same package verification — `file_changed`, `total_mismatch`, `bad_signature`,
+  `wrong_signer`. `--require-signature` fails an unsigned bundle.
+
+
 ## 3.24.0 — 2026-12-08
 
 - **An allowed tool call is now a receipt, not a log line.** `_refusal_receipt` covered the denied

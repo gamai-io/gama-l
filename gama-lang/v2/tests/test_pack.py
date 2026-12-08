@@ -94,6 +94,64 @@ class PackTests(unittest.TestCase):
         self.assertTrue(result["problems"][0].startswith("unreadable_package"))
 
 
+class BundleTests(unittest.TestCase):
+    def setUp(self):
+        PackTests.setUp(self)
+
+    def tearDown(self):
+        PackTests.tearDown(self)
+
+    def test_a_bundle_is_one_file_that_verifies_without_the_ledger(self):
+        out = self.dir / "review.gamab"
+        manifest = P.write_bundle(str(self.ledger), str(out), self.seed)
+        self.assertTrue(out.exists())
+        self.assertGreater(manifest["bytes"], 500)
+        self.assertEqual(sorted(manifest["files"]),
+                         ["README.txt", "close.json", "receipts.jsonl"])
+        result = P.verify_bundle(str(out), self.public)
+        self.assertTrue(result["ok"], result)
+        self.assertTrue(result["signed"])
+
+    def test_a_flipped_byte_inside_the_bundle_is_named(self):
+        import zipfile
+        out = self.dir / "review.gamab"
+        P.write_bundle(str(self.ledger), str(out), self.seed)
+        # rewrite the archive with one byte changed in receipts.jsonl
+        with zipfile.ZipFile(out) as archive:
+            payload = {name: archive.read(name) for name in archive.namelist()}
+        payload["receipts.jsonl"] = payload["receipts.jsonl"].replace(b'"117.00"', b'"117.01"')
+        with zipfile.ZipFile(out, "w") as archive:
+            for name, data in payload.items():
+                archive.writestr(name, data)
+        result = P.verify_bundle(str(out), self.public)
+        self.assertFalse(result["ok"])
+        self.assertIn("file_changed: receipts.jsonl", result["problems"])
+
+    def test_an_unexpected_member_is_reported_not_ignored(self):
+        import zipfile
+        out = self.dir / "review.gamab"
+        P.write_bundle(str(self.ledger), str(out), self.seed)
+        with zipfile.ZipFile(out, "a") as archive:
+            archive.writestr("payload.sh", "echo hi")
+        result = P.verify_bundle(str(out))
+        self.assertFalse(result["ok"])
+        self.assertIn("unexpected_file: payload.sh", result["problems"])
+
+    def test_a_file_that_is_not_a_zip_is_refused(self):
+        broken = self.dir / "broken.gamab"
+        broken.write_bytes(b"not a zip")
+        result = P.verify_bundle(str(broken))
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["problems"][0].startswith("not_a_bundle"))
+
+    def test_two_bundles_from_the_same_inputs_have_the_same_bytes(self):
+        first = self.dir / "a.gamab"
+        second = self.dir / "b.gamab"
+        P.write_bundle(str(self.ledger), str(first))
+        P.write_bundle(str(self.ledger), str(second))
+        self.assertEqual(first.read_bytes(), second.read_bytes())
+
+
 class PackCliTests(unittest.TestCase):
     def test_close_pack_then_verify_round_trips(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -116,6 +174,35 @@ class PackCliTests(unittest.TestCase):
                                      env=env, capture_output=True, text=True)
             self.assertEqual(checked.returncode, 0, checked.stdout)
             self.assertTrue(json.loads(checked.stdout)["ok"])
+
+    def test_bundle_then_verify_bundle_reports_a_bad_signature(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            ledger = d / "l.jsonl"
+            (d / "p.gm").write_text(PROGRAM)
+            env = dict(os.environ, PYTHONPATH=str(ROOT), GAMA_L_PROOF_LEDGER=str(ledger))
+            subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "run", "p.gm"], cwd=str(d),
+                           env=env, check=True, capture_output=True)
+            subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "receipt", "keygen",
+                            str(d / "k.key")], env=env, check=True, capture_output=True)
+            made = subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "receipt", "bundle",
+                                   str(ledger), "--out", str(d / "r.gamab"),
+                                   "--key", str(d / "k.key")],
+                                  env=env, capture_output=True, text=True)
+            self.assertEqual(made.returncode, 0, made.stderr)
+            good = subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "receipt",
+                                   "verify-bundle", str(d / "r.gamab"),
+                                   "--pubkey", str(d / "k.key.pub"), "--require-signature"],
+                                  env=env, capture_output=True, text=True)
+            self.assertEqual(good.returncode, 0, good.stdout)
+            subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "receipt", "keygen",
+                            str(d / "other.key")], env=env, check=True, capture_output=True)
+            wrong = subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "receipt",
+                                    "verify-bundle", str(d / "r.gamab"),
+                                    "--pubkey", str(d / "other.key.pub")],
+                                   env=env, capture_output=True, text=True)
+            self.assertEqual(wrong.returncode, 1)
+            self.assertIn("wrong_signer", wrong.stdout)
 
 
 if __name__ == "__main__":

@@ -121,3 +121,96 @@ def verify(pack_dir: str, public_key: bytes | None = None) -> dict:
             "count": closing.get("count"), "total": closing.get("total"),
             "files": len(files), "signed": closing.get("sig_alg") == "ed25519",
             "witness": bool(witness_result), "recomputed": recomputed is not None}
+
+
+# --------------------------------------------------------------------------- one file
+BUNDLE_SUFFIX = ".gamab"
+BUNDLE_FILES = ("close.json", "receipts.jsonl", "manifest.json", "witness.json",
+                "documents.jsonl", "README.txt")
+
+README_TEXT = """GAMA-L review bundle ({scheme})
+
+What this is: a closing record, the receipts it sums, and a manifest of their sha256.
+What to do: run `gama-l receipt verify-bundle <this file>` (pip install gama-l).
+            With the issuer's public key: add --pubkey issuer.pub, --require-signature.
+
+What it proves: these receipts existed, were not altered, and add up to the stated totals.
+What it does not prove: that every receipt that should exist does, or that the money was really
+spent. A closing is arithmetic over what was written, not an audit opinion.
+"""
+
+
+def write_bundle(ledger_path: str, out_path: str, seed: bytes | None = None,
+                 start: int | None = None, end: int | None = None, period: str | None = None,
+                 witness: dict | None = None, documents: str | None = None) -> dict:
+    """Write one `.gamab` file: a zip of the package, with a fixed timestamp so it is reproducible."""
+    import tempfile
+    import zipfile
+    with tempfile.TemporaryDirectory() as tmp:
+        closing = gama_close.build(ledger_path, start, end, None, period)
+        if seed is not None:
+            closing = gama_close.sign(closing, seed)
+        records = R.load_records(ledger_path)
+        window = records[int(closing["from_index"]) - 1:int(closing["to_index"])]
+        root = pathlib.Path(tmp)
+        (root / "close.json").write_text(json.dumps(closing, ensure_ascii=False, indent=1) + "\n",
+                                         encoding="utf-8")
+        with open(root / "receipts.jsonl", "w", encoding="utf-8") as fh:
+            for record in window:
+                fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+        if witness:
+            (root / "witness.json").write_text(json.dumps(witness, ensure_ascii=False, indent=1) + "\n",
+                                               encoding="utf-8")
+        if documents:
+            pathlib.Path(root / "documents.jsonl").write_bytes(pathlib.Path(documents).read_bytes())
+        (root / "README.txt").write_text(README_TEXT.format(scheme=SCHEME), encoding="utf-8")
+        manifest = {"scheme": SCHEME, "close_id": closing["close_id"], "head": closing["head"],
+                    "count": closing["count"], "signed": closing.get("sig_alg") == "ed25519",
+                    "files": {}}
+        for name in BUNDLE_FILES:
+            path = root / name
+            if path.exists() and name != "manifest.json":
+                digest, size = _digest(path)
+                manifest["files"][name] = {"sha256": digest, "bytes": size}
+        (root / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n",
+                                            encoding="utf-8")
+        out = pathlib.Path(out_path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for name in BUNDLE_FILES:
+                path = root / name
+                if not path.exists():
+                    continue
+                info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = 0o600 << 16
+                archive.writestr(info, path.read_bytes())
+        return dict(manifest, file=str(out), bytes=out.stat().st_size)
+
+
+def verify_bundle(path: str, public_key: bytes | None = None) -> dict:
+    """Check a `.gamab` without the ledger it came from: unpack into a temp dir and verify."""
+    import tempfile
+    import zipfile
+    archive_path = pathlib.Path(path)
+    problems = []
+    try:
+        archive = zipfile.ZipFile(archive_path)
+    except (OSError, zipfile.BadZipFile) as exc:
+        return {"ok": False, "problems": ["not_a_bundle: %s" % exc]}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        for info in archive.infolist():
+            if info.filename not in BUNDLE_FILES:
+                problems.append("unexpected_file: %s" % info.filename)
+                continue
+            if info.file_size > 64 * 1024 * 1024:
+                problems.append("file_too_large: %s" % info.filename)
+                continue
+            (root / info.filename).write_bytes(archive.read(info))
+        result = verify(str(root), public_key)
+        result["problems"] = problems + result["problems"]
+        result["ok"] = not result["problems"]
+        result["bundle"] = str(archive_path)
+        result["bytes"] = archive_path.stat().st_size
+        return result
