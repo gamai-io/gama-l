@@ -47,6 +47,10 @@ decision, executes once, and emits a receipt that anyone can check offline.
 - **failures that say what to do**: `receipt verify|audit|close-verify|doc-chain|close-pack-verify
   --explain` prints one line per failure — what was being checked, what failed, and the command that
   settles it — instead of a bare code
+- **any command can leave a receipt**: `receipt run-wrap --tool name -- cmd args` gates the call,
+  runs it, and writes a signed record with `argv_sha256`, exit code, `stdout_sha256`, duration and the
+  decision — the arguments themselves never enter the ledger. The MCP server exposes the same as
+  `gama_wrap`, restricted to absolute paths named in `GAMA_MCP_WRAP_ALLOW`
 - **an ERP export, with the dialect said out loud**: `receipt import-csv export.csv --map map.json`
   reads `1.234,56` and `1,234.56` as the same number because the map names the delimiter and the
   decimal separator; the same export in two dialects closes to the same hash. An unbalanced period is

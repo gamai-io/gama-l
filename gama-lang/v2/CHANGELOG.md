@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.27.0 — 2026-12-08
+
+- **`receipt run-wrap --tool NAME -- COMMAND ...`** (`gama_wrap`, `gama_wrap.wrap()`): runs any command
+  and writes a chained receipt with `argv_sha256`, exit code, `stdout_sha256`, `stderr_sha256`,
+  duration, the gate's decision and approver. Arguments are hashed, never stored — the ledger does not
+  become a copy of everything a tool saw. The gate runs **before** the command: a denied call is
+  refused and nothing is executed or written (`wrap_denied`).
+- **MCP tool `gama_wrap`**: the same for any MCP client, restricted to absolute paths listed in
+  `GAMA_MCP_WRAP_ALLOW` (`pathsep`-separated). Without the variable, or for a binary outside it, the
+  answer is `E_WRAP_NOT_ALLOWED` — an MCP server that runs whatever a client names is a remote shell.
+- `GAMA_L_WRAP_GATE=0` (or `GAMA_L_GUARD=0`) records a decision of `allow` with the reason
+  "gate disabled", so turning the gate off is visible in the receipt instead of invisible.
+
+
 ## 3.26.0 — 2026-12-08
 
 - **`receipt import-csv EXPORT.csv --map MAP.json [--out prog.gm] [--json]`** (`gama_import`): reads an

@@ -7413,6 +7413,12 @@ def receipt_main(argv=None) -> int:
     pk.add_argument("--to", dest="end", type=int, default=None)
     pk.add_argument("--key", default=None)
     pk.add_argument("--witness", default=None, help="a stored witness answer to include")
+    wp = sub.add_parser("run-wrap", help="run a command and leave a signed receipt for it")
+    wp.add_argument("--tool", required=True, help="the name this call is known by")
+    wp.add_argument("--ledger", default=None, help="defaults to $GAMA_L_PROOF_LEDGER")
+    wp.add_argument("--timeout", type=float, default=60.0)
+    wp.add_argument("--user-text", default="", help="the request that authorised this call")
+    wp.add_argument("command", nargs=argparse.REMAINDER)
     ic = sub.add_parser("import-csv", help="turn an ERP export into a .gm program of prove statements")
     ic.add_argument("path")
     ic.add_argument("--map", dest="mapping", required=True, help="JSON: delimiter, decimal, columns")
@@ -7699,6 +7705,23 @@ def receipt_main(argv=None) -> int:
             codes = ["close_gap"] if result["gaps"] else []
             for line in gama_explain.to_lines(codes):
                 print("  " + line)
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["ok"] else 1
+
+    if a.action == "run-wrap":
+        import gama_wrap
+        ledger = a.ledger or os.environ.get("GAMA_L_PROOF_LEDGER")
+        if not ledger:
+            print("receipt run-wrap: no ledger (use --ledger or GAMA_L_PROOF_LEDGER)", file=sys.stderr)
+            return 2
+        command = list(a.command)
+        if command and command[0] == "--":
+            command = command[1:]
+        try:
+            result = gama_wrap.wrap(a.tool, command, ledger, a.timeout, a.user_text)
+        except gama_wrap.WrapError as exc:
+            print("receipt run-wrap: %s" % exc, file=sys.stderr)
+            return 2
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
 

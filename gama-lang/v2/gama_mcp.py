@@ -262,11 +262,49 @@ def gama_version() -> dict:
 # --------------------------------------------------------------------------- #
 # Registry + dispatcher (also used by the fallback server and by tests)
 # --------------------------------------------------------------------------- #
+def _wrap_allowlist() -> list:
+    raw = os.environ.get("GAMA_MCP_WRAP_ALLOW", "")
+    return [item for item in raw.split(os.pathsep) if item.strip()]
+
+
+def gama_wrap(tool: str, argv: Any, timeout_s: Any = 60, ledger: Any = None) -> dict:
+    """Run an allow-listed command and return its receipt.
+
+    The allow-list is an environment variable of absolute paths, because an MCP server that will run
+    whatever a client names is a remote shell with extra steps. Without the variable the tool refuses.
+    """
+    allowed = _wrap_allowlist()
+    if not isinstance(argv, list) or not argv or not all(isinstance(item, str) for item in argv):
+        return {"ok": False, "errors": [_input_error("argv must be a non-empty list of strings")]}
+    binary = os.path.abspath(argv[0])
+    candidates = {binary, os.path.realpath(binary)}
+    resolved = {item for entry in allowed for item in (os.path.abspath(entry), os.path.realpath(entry))}
+    if not allowed:
+        return {"ok": False, "errors": [_err("E_WRAP_NOT_ALLOWED", "WrapNotAllowed",
+                                             "set GAMA_MCP_WRAP_ALLOW to permit commands")]}
+    if not (candidates & resolved):
+        return {"ok": False, "errors": [_err("E_WRAP_NOT_ALLOWED", "WrapNotAllowed",
+                                             "%s is not in GAMA_MCP_WRAP_ALLOW" % binary)]}
+    target = ledger or os.environ.get("GAMA_L_PROOF_LEDGER")
+    if not target:
+        return {"ok": False, "errors": [_input_error("no ledger: pass ledger or set GAMA_L_PROOF_LEDGER")]}
+    try:
+        import gama_wrap as _wrap
+        result = _wrap.wrap(str(tool), [binary] + list(argv[1:]), str(target),
+                            float(timeout_s or 60))
+    except Exception as exc:  # noqa: BLE001 - tool must not raise
+        return {"ok": False, "errors": [_exc_error(exc)]}
+    return {"ok": result["ok"], "exit": result["exit"], "stdout": _truncate(result["stdout"]),
+            "stderr": _truncate(result["stderr"]), "decision": result["decision"],
+            "receipt": result["receipt"]}
+
+
 TOOLS: dict[str, Callable[..., dict]] = {
     "gama_check": gama_check,
     "gama_schema": gama_schema,
     "gama_run": gama_run,
     "gama_version": gama_version,
+    "gama_wrap": gama_wrap,
 }
 
 
@@ -301,6 +339,7 @@ _TOOL_DESCRIPTIONS = {
     "gama_schema": "Return the GAMA-L language surface; with a path, that file's records/enums/functions.",
     "gama_run": "Run a .gm file in a subprocess. Returns {ok,returncode,stdout,stderr} (4000-char cap).",
     "gama_version": "Return the installed gama-l version, or 'unknown'.",
+    "gama_wrap": "Run a command from GAMA_MCP_WRAP_ALLOW and return a signed receipt for it.",
 }
 
 try:  # pragma: no cover - exercised by whichever branch is installed

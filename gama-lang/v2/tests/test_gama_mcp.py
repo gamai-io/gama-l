@@ -130,7 +130,7 @@ class TestGamaVersion(unittest.TestCase):
 
 
 class TestServerSurface(unittest.TestCase):
-    EXPECTED = {"gama_check", "gama_schema", "gama_run", "gama_version"}
+    EXPECTED = {"gama_check", "gama_schema", "gama_run", "gama_version", "gama_wrap"}
 
     def test_exactly_four_tools_registered(self) -> None:
         if not hasattr(gama_mcp.mcp, "list_tools"):
