@@ -70,6 +70,10 @@ decision, executes once, and emits a receipt that anyone can check offline.
   document including `pih`; `receipt doc-chain` then reports `doc_id_mismatch`, `broken_chain`,
   `doc_id_reused`, `number_reused`. This is the shape CFDI/NF-e/ZATCA/ETA share, not a claim of
   compliance with any of them
+- **both sides of the gate are in the chain**: an allowed tool call writes
+  `allowed_<tool>_<args8>` with the gate's decision, tier and `args_sha256`; a refusal writes
+  `refused_<tool>_<args8>`. Proceeding under `GAMA_L_ASSUME_APPROVED=1` records
+  `approver: "unrecorded"` (or `GAMA_L_APPROVED_BY`), so a bypass cannot look like a human approval
 - **authority enforced before the run, not audited after it**: with `GAMA_L_DELEGATION=live.json`
   (or a comma-separated root..leaf chain) the program refuses to start under an unsigned, expired or
   revoked delegation — `delegation_invalid` / `delegation_expired` / `delegation_revoked` — and no

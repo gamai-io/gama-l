@@ -55,9 +55,16 @@ def require(tool: str, args: dict, user_text: str = "") -> dict:
     verdict = check(tool, args, user_text)
     decision = (verdict.get("decision") or "").lower()
     if decision in ("allow", "ok", "permit"):
+        verdict = dict(verdict)
+        verdict.setdefault("approver", os.environ.get("GAMA_L_APPROVED_BY") or "")
         return verdict
     if decision in ("ask", "review", "escalate"):
         if os.environ.get("GAMA_L_ASSUME_APPROVED") == "1":
+            # Proceeding under an assumption is allowed, but it must not look like an approval.
+            # The receipt will say so; silence here is how a bypass becomes invisible.
+            verdict = dict(verdict)
+            verdict["approver"] = os.environ.get("GAMA_L_APPROVED_BY") or "unrecorded"
+            verdict["assumed"] = True
             return verdict
         raise GuardDenied("guard: %s needs a human (tier %s, %s)"
                           % (tool, verdict.get("tier"), verdict.get("reason")))

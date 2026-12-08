@@ -5880,6 +5880,39 @@ class Interpreter:
             pass
         return payload
 
+    def _allowance_receipt(self, tool, args, verdict, line, col):
+        """Proof of an allowed call: the same chained shape as a refusal, with the decision.
+
+        A refusal that is signed while an approval is only logged makes the log the weak side: anyone
+        editing it can add an approval nobody gave. Both sides of the gate now enter the same chain.
+        """
+        import hashlib as _h
+        payload = {"tool": tool,
+                   "args_sha256": _h.sha256(json.dumps(args, sort_keys=True,
+                                                       default=str).encode()).hexdigest(),
+                   "decision": verdict.get("decision") or "allow",
+                   "tier": verdict.get("tier"),
+                   "reason": verdict.get("reason") or "",
+                   "approver": verdict.get("approver") or "",
+                   "assumed": bool(verdict.get("assumed"))}
+        try:
+            import gama_policy
+            record = gama_policy.decision_record(tool, args, verdict)
+            signer = _proof_signer()
+            if signer is not None:
+                record = gama_policy.sign_record(record, signer[0])
+            payload["decision_record"] = record
+        except Exception:
+            pass
+        name = "allowed_%s_%s" % (tool, payload["args_sha256"][:8])
+        self.trace_event("guard", tool=tool, verdict=payload["decision"],
+                         tier=verdict.get("tier"))
+        try:
+            self.prove(name, payload)
+        except GamaError:
+            pass
+        return payload
+
     def _require_cap(self, capability, line, col):
         """Enforced only when GAMA_L_REQUIRE_CAPS=1; grant/revoke are recorded either way."""
         if os.environ.get("GAMA_L_REQUIRE_CAPS") != "1":
@@ -6569,8 +6602,7 @@ class Interpreter:
                         except gama_guard.GuardUnavailable as exc:
                             self.trace_event("guard", tool=name, verdict="unavailable")
                             raise GamaRuntimeError(str(exc), e.line, e.col) from None
-                        self.trace_event("guard", tool=name, verdict=verdict.get("decision"),
-                                         tier=verdict.get("tier"))
+                        self._allowance_receipt(name, args, verdict, e.line, e.col)
                     if name not in self.tool_names:
                         raise GamaRuntimeError("agent: unknown tool %r" % name, e.line, e.col)
                     self._require_cap("tool." + name, e.line, e.col)
@@ -6954,8 +6986,7 @@ class Interpreter:
                             details = {"decision": "deny"}
                         self._refusal_receipt(e.name, bound, details, e.line, e.col)
                         raise GamaRuntimeError(str(exc), e.line, e.col) from None
-                    self.trace_event("guard", tool=e.name, verdict=verdict.get("decision"),
-                                     tier=verdict.get("tier"))
+                    self._allowance_receipt(e.name, bound, verdict, e.line, e.col)
                 return self.invoke(
                     FunctionVal(fn.params, fn.ret, fn.effects, fn.body, closure, fn.name,
                                 requires=fn.requires, ensures=fn.ensures),

@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.24.0 — 2026-12-08
+
+- **An allowed tool call is now a receipt, not a log line.** `_refusal_receipt` covered the denied
+  path; the approved path only wrote `trace_event("guard")`, so anyone editing the log could add an
+  approval nobody gave. Both sides now enter the same chain: `allowed_<tool>_<args8>` carries the
+  decision, tier, reason, `args_sha256` and the signed `decision_record` when a key is configured.
+- **A bypass is recorded as a bypass.** `GAMA_L_ASSUME_APPROVED=1` on an `ask` verdict sets
+  `approver: "unrecorded"` and `assumed: true` (or the name from `GAMA_L_APPROVED_BY`), instead of
+  returning a verdict that looks like a normal allow.
+
+
 ## 3.23.0 — 2026-12-08
 
 - **Delegations are enforced before execution.** `GAMA_L_DELEGATION=FILE` (or `a.json,b.json` for a
