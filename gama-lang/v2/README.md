@@ -70,6 +70,11 @@ decision, executes once, and emits a receipt that anyone can check offline.
   document including `pih`; `receipt doc-chain` then reports `doc_id_mismatch`, `broken_chain`,
   `doc_id_reused`, `number_reused`. This is the shape CFDI/NF-e/ZATCA/ETA share, not a claim of
   compliance with any of them
+- **authority enforced before the run, not audited after it**: with `GAMA_L_DELEGATION=live.json`
+  (or a comma-separated root..leaf chain) the program refuses to start under an unsigned, expired or
+  revoked delegation — `delegation_invalid` / `delegation_expired` / `delegation_revoked` — and no
+  receipt is written; `receipt revoke --delegation D --key K` signs the withdrawal, which is a
+  separate object so the delegation itself stays immutable
 - **signed authority with a scope**: `receipt delegate --max-amount 500 --tools pay --expires
   2027-01-31` signs a delegation; `receipt check-delegation --parent` refuses a child that widens
   the amount, adds a tool, or extends the expiry (`amount_widened`, `tools_widened`, `expiry_extended`),
@@ -420,7 +425,7 @@ Exact supported subset:
   `while`, `for` over list/text, `break`, `continue`, `match` on `Ok`/`Err`
   and enum variants (nullary, one-payload and multi-payload patterns),
   named `fn` definitions, `return` (inside functions), expression statements,
-  `prove name = expr` / `verify expr` (hash-chained receipts with optional HMAC
+  `prove name = expr` / `verify expr` (hash-chained receipts with optional HMAC or Ed25519
   and the optional persistent JSONL ledger — see below), and `use` as a no-op.
 - Expressions: `Int`/`Decimal`/`Text`/`Bool`/`null`, list `[a, b]` and map
   `{k: v}` literals, variables, enum variants and payload constructors
@@ -488,7 +493,7 @@ error messages keep the interpreter's text and line/col.
 
 `prove`/`verify` run on VM proof state, never on a `gamal2.Interpreter`
 instance. They reuse the reference module-level canonical-JSON, hash-payload
-and ledger-scan helpers, so receipts, `sha256`/`id`/`prev` links, HMAC `sig`
+and ledger-scan helpers, so receipts, `sha256`/`id`/`prev` links, HMAC or Ed25519 `sig`
 (`GAMA_L_PROOF_KEY`, `GAMA_L_REQUIRE_SIG`) and intent/lease fields
 (`GAMA_L_PROOF_INTENT`/`GAMA_L_PROOF_LEASE`, `GAMA_L_REQUIRE_INTENT_LEASE`)
 match the interpreter exactly. `GAMA_L_PROOF_LEDGER=<file>` loads and validates

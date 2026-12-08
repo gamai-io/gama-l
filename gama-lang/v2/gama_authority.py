@@ -84,7 +84,8 @@ def create(seed: bytes, subject: str, scope: dict, at: str | None = None) -> dic
                 sig=base64.b64encode(signature).decode())
 
 
-def verify(record: dict, public_key: bytes | None = None, now: str | None = None) -> dict:
+def verify(record: dict, public_key: bytes | None = None, now: str | None = None,
+           revocations: list | None = None) -> dict:
     """Check the signature, the scope's shape, the expiry, and optionally who signed it."""
     import gama_receipt as R
     problems = []
@@ -114,6 +115,10 @@ def verify(record: dict, public_key: bytes | None = None, now: str | None = None
     today = (now or datetime.date.today().isoformat())[:10]
     if scope["expires_at"] < today:
         problems.append("expired")
+    if revocations:
+        hit = is_revoked(record, revocations)
+        if hit is not None:
+            problems.append("revoked")
     return {"ok": not problems, "problems": problems, "subject": claim["subject"],
             "scope": scope, "key_id": record.get("key_id")}
 
@@ -141,7 +146,8 @@ def narrows(child: dict, parent: dict) -> dict:
             "child": c, "parent": p}
 
 
-def verify_chain(records: list, public_key: bytes | None = None, now: str | None = None) -> dict:
+def verify_chain(records: list, public_key: bytes | None = None, now: str | None = None,
+                 revocations: list | None = None) -> dict:
     """Verify a delegation from a root down to `records[-1]`: every hop signed, every hop narrower.
 
     Checking only the last record would let a clerk present a narrow delegation while the widening
@@ -151,7 +157,7 @@ def verify_chain(records: list, public_key: bytes | None = None, now: str | None
     if not records:
         return {"ok": False, "problems": ["empty_chain"]}
     for index, record in enumerate(records):
-        verdict = verify(record, public_key, now)
+        verdict = verify(record, public_key, now, revocations)
         if not verdict["ok"]:
             problems.extend("hop_%d:%s" % (index, item) for item in verdict["problems"])
         if index:
@@ -160,3 +166,81 @@ def verify_chain(records: list, public_key: bytes | None = None, now: str | None
     return {"ok": not problems, "hop_count": len(records),
             "root": records[0].get("subject"), "leaf": records[-1].get("subject"),
             "problems": problems[:20]}
+
+
+def digest_of(record: dict) -> str:
+    """The digest of the signed claim itself: what a revocation or a receipt names."""
+    claim = {name: record[name] for name in CLAIM_FIELDS}
+    return hashlib.sha256(claim_bytes(claim)).hexdigest()
+
+
+REVOCATION_SCHEME = "gama-l.revocation/1"
+
+
+def revoke(seed: bytes, record: dict, reason: str = "", at: str | None = None) -> dict:
+    """Sign a statement that this delegation is withdrawn, naming its claim digest.
+
+    The revocation is a separate signed object on purpose: a delegation is immutable once issued, so
+    withdrawing it must not mean editing it. Anything that verifies a delegation takes a list of
+    revocations; nothing here reaches into the delegation itself.
+    """
+    import gama_receipt as R
+    target = digest_of(record)
+    claim = {"scheme": REVOCATION_SCHEME, "target": target,
+             "subject": record.get("subject"), "reason": str(reason or ""),
+             "at": at or datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+    public = R.ed25519_public_key(seed)
+    body = (REVOCATION_SCHEME + "\n" + _canon(claim)).encode("utf-8")
+    return dict(claim, key_id=hashlib.sha256(public).hexdigest()[:16],
+                public_key=base64.b64encode(public).decode(),
+                sig=base64.b64encode(R.ed25519_sign(seed, body)).decode())
+
+
+def verify_revocation(record: dict, public_key: bytes | None = None) -> dict:
+    import gama_receipt as R
+    problems = []
+    claim = {key: record.get(key) for key in ("scheme", "target", "subject", "reason", "at")}
+    if claim["scheme"] != REVOCATION_SCHEME:
+        problems.append("not_a_revocation")
+    try:
+        ok = R.ed25519_verify(base64.b64decode(record.get("public_key") or ""),
+                              base64.b64decode(record.get("sig") or ""),
+                              (REVOCATION_SCHEME + "\n" + _canon(claim)).encode("utf-8"))
+    except Exception:
+        ok = False
+    if not ok:
+        problems.append("bad_signature")
+    if public_key is not None:
+        try:
+            if base64.b64decode(record.get("public_key") or "") != public_key:
+                problems.append("wrong_signer")
+        except Exception:
+            problems.append("wrong_signer")
+    return {"ok": not problems, "problems": problems, "target": claim["target"],
+            "at": claim["at"]}
+
+
+def load_revocations(text: str) -> list:
+    """Accept a JSON array, a single object, or JSONL — the three shapes people actually store."""
+    import json
+    stripped = (text or "").strip()
+    if not stripped:
+        return []
+    try:
+        data = json.loads(stripped)
+    except ValueError:
+        return [json.loads(line) for line in stripped.splitlines() if line.strip()]
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        return [data]
+    raise AuthorityError("revocations must be a list, an object, or JSONL")
+
+
+def is_revoked(record: dict, revocations: list) -> dict | None:
+    """Return the first revocation that names this delegation, if any."""
+    target = digest_of(record)
+    for item in revocations or []:
+        if str(item.get("target")) == target and verify_revocation(item)["ok"]:
+            return item
+    return None

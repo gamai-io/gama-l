@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.23.0 — 2026-12-08
+
+- **Delegations are enforced before execution.** `GAMA_L_DELEGATION=FILE` (or `a.json,b.json` for a
+  root..leaf chain) and optional `GAMA_L_DELEGATION_REVOCATIONS=FILE` make `run` verify the chain —
+  signature, expiry, revocation, and that each hop narrows — and refuse with `delegation_invalid`,
+  `delegation_expired`, `delegation_revoked` or `delegation_unreadable` **before a single receipt is
+  written**. A check performed after the fact is an audit finding, not a control.
+- **`receipt revoke --key SEED --delegation D [--reason TEXT]`** signs `gama-l.revocation/1` naming the
+  delegation's claim digest, so withdrawing authority does not mean editing a signed object.
+  `receipt check-delegation --revocations FILE` reports `revoked`, and `gama_authority.load_revocations`
+  accepts a JSON object, an array or JSONL — the three shapes people actually store.
+
+
 ## 3.22.0 — 2026-12-08
 
 - **`receipt close-cover DIR`**: a directory of `close*.json` files is accepted as well as an explicit

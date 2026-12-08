@@ -5040,7 +5040,43 @@ def check_all_errors(src: str) -> list:
 def check_file(path: str):
     ast = load_file(path); Checker().program(ast); return ast
 
+def _delegation_guard():
+    """Refuse to run at all under an expired, revoked or unsigned delegation.
+
+    Enforcement happens here, before a single receipt is written, because a check after the fact is
+    an audit finding rather than a control. `GAMA_L_DELEGATION` takes one file or a comma-separated
+    root..leaf chain; `GAMA_L_DELEGATION_REVOCATIONS` takes a JSONL of signed revocations.
+    """
+    spec = os.environ.get("GAMA_L_DELEGATION")
+    if not spec:
+        return None
+    import gama_authority
+    paths = [item for item in spec.split(",") if item.strip()]
+    records = []
+    for item in paths:
+        try:
+            records.append(json.loads(pathlib.Path(item).read_text(encoding="utf-8")))
+        except (OSError, ValueError) as exc:
+            raise GamaError("delegation_unreadable: %s: %s" % (item, exc)) from None
+    revocations = []
+    rev_path = os.environ.get("GAMA_L_DELEGATION_REVOCATIONS")
+    if rev_path:
+        try:
+            revocations = gama_authority.load_revocations(
+                pathlib.Path(rev_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise GamaError("delegation_revocations_unreadable: %s" % exc) from None
+    verdict = gama_authority.verify_chain(records, None, os.environ.get("GAMA_L_TODAY"), revocations)
+    if not verdict["ok"]:
+        first = verdict["problems"][0]
+        code = "delegation_revoked" if "revoked" in first else (
+            "delegation_expired" if "expired" in first else "delegation_invalid")
+        raise GamaError("%s: %s" % (code, "; ".join(verdict["problems"][:3])))
+    return records[-1]
+
+
 def run_file(path: str, interactive=False):
+    _delegation_guard()
     ast = check_file(path)
     return Interpreter(interactive=interactive).run(ast)
 
@@ -7289,6 +7325,11 @@ def receipt_main(argv=None) -> int:
     co.add_argument("path")
     co.add_argument("--key", required=True, help="32-byte seed file")
     co.add_argument("--role", default="approver")
+    rv = sub.add_parser("revoke", help="sign a statement withdrawing a delegation")
+    rv.add_argument("--key", required=True)
+    rv.add_argument("--delegation", required=True)
+    rv.add_argument("--reason", default="")
+    rv.add_argument("--out", default=None)
     dg = sub.add_parser("delegate", help="sign a scoped authority (max amount, tools, expiry)")
     dg.add_argument("--key", required=True)
     dg.add_argument("--subject", required=True)
@@ -7300,6 +7341,7 @@ def receipt_main(argv=None) -> int:
     cd_ = sub.add_parser("check-delegation", help="verify a delegation, optionally against a parent")
     cd_.add_argument("path")
     cd_.add_argument("--parent", default=None)
+    cd_.add_argument("--revocations", default=None, help="signed revocations (JSONL, array, or one object)")
     cd_.add_argument("--chain", default=None,
                      help="comma-separated ancestor files, root first; every hop must narrow")
     cd_.add_argument("--pubkey", default=None)
@@ -7366,6 +7408,7 @@ def receipt_main(argv=None) -> int:
     cv.add_argument("path")
     cv.add_argument("--ledger", default=None)
     cv.add_argument("--pubkey", default=None)
+
     cv.add_argument("--explain", action="store_true")
     dc = sub.add_parser("doc-digest", help="digest one fiscal document under a named profile")
     dc.add_argument("path")
@@ -7423,6 +7466,23 @@ def receipt_main(argv=None) -> int:
         print(text)
         return 0
 
+    if a.action == "revoke":
+        import gama_authority
+        raw = pathlib.Path(a.key).read_bytes()
+        seed = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
+        try:
+            record = json.loads(pathlib.Path(a.delegation).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print("receipt revoke: %s" % exc, file=sys.stderr)
+            return 2
+        statement = gama_authority.revoke(seed, record, a.reason)
+        text = json.dumps(statement, ensure_ascii=False, indent=1)
+        if a.out:
+            with open(a.out, "w", encoding="utf-8") as fh:
+                fh.write(text + "\n")
+        print(text)
+        return 0
+
     if a.action == "delegate":
         import gama_authority
         raw = pathlib.Path(a.key).read_bytes()
@@ -7450,7 +7510,15 @@ def receipt_main(argv=None) -> int:
         if a.pubkey:
             raw = pathlib.Path(a.pubkey).read_bytes()
             key = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
-        result = gama_authority.verify(record, key)
+        revocations = []
+        if a.revocations:
+            try:
+                revocations = gama_authority.load_revocations(
+                    pathlib.Path(a.revocations).read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                print("check-delegation: revocations: %s" % exc, file=sys.stderr)
+                return 2
+        result = gama_authority.verify(record, key, None, revocations)
         if a.parent:
             try:
                 parent = json.loads(pathlib.Path(a.parent).read_text(encoding="utf-8"))
