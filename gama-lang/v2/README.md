@@ -25,6 +25,10 @@ decision, executes once, and emits a receipt that anyone can check offline.
   distinct keys), and `receipt qr` emits a 272-character TLV blob (head, count, key id, signature)
   that a scanner checks offline. Without `--pubkey` the scan checks only the shape and says so
   (`signature_checked: false`); with it, the signature and the signer are checked. `canon` / `doc_digest` give the named canonical form `gama-l.jcs1`
+- **a head you can publish somewhere else**: `receipt publish LEDGER --to URL --key K` prints exactly
+  what would leave the machine (`head`, `count`, `at`, `key_id`, Ed25519 signature) and sends nothing
+  without `--yes`; `receipt witness-check WITNESS --ledger L` then catches a shortened ledger
+  (`head_mismatch`, `count_mismatch`) and a forged witness signature (`bad_signature`)
 - **a closing that can be recomputed**: `receipt close LEDGER --key issuer.key` recomputes the whole
   chain and emits a signed `gama-l.close/1` record naming the window (`from_index`/`to_index`),
   `head`, `records_digest`, per-account totals, `accounts_digest` and `prev_close`; `receipt

@@ -7301,6 +7301,16 @@ def receipt_main(argv=None) -> int:
     cd_.add_argument("--chain", default=None,
                      help="comma-separated ancestor files, root first; every hop must narrow")
     cd_.add_argument("--pubkey", default=None)
+    pu = sub.add_parser("publish", help="publish the ledger head to a witness (dry run unless --yes)")
+    pu.add_argument("path")
+    pu.add_argument("--to", required=True, help="witness URL")
+    pu.add_argument("--key", required=True, help="32-byte seed file")
+    pu.add_argument("--yes", action="store_true", help="actually send it")
+    pu.add_argument("--out", default=None, help="store the witness answer here")
+    wv = sub.add_parser("witness-check", help="compare a stored witness answer with a ledger")
+    wv.add_argument("path")
+    wv.add_argument("--ledger", required=True)
+    wv.add_argument("--pubkey", default=None)
     cl = sub.add_parser("close", help="sum a range of receipts into a signed closing record")
     cl.add_argument("path")
     cl.add_argument("--from", dest="start", type=int, default=None)
@@ -7413,6 +7423,38 @@ def receipt_main(argv=None) -> int:
                 result["problems"] = result["problems"] + verdict["problems"]
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
+
+    if a.action in ("publish", "witness-check"):
+        import gama_witness
+        if not os.path.exists(a.path) and a.action == "publish":
+            print("receipt publish: no such file: %s" % a.path, file=sys.stderr)
+            return 2
+        try:
+            if a.action == "publish":
+                raw = pathlib.Path(a.key).read_bytes()
+                seed = raw if len(raw) == 32 else bytes.fromhex(
+                    raw.decode("utf-8", "ignore").strip())
+                body = gama_witness.payload(a.path, seed)
+                result = gama_witness.publish(a.to, body, a.yes)
+                if a.out and result.get("answer"):
+                    with open(a.out, "w", encoding="utf-8") as fh:
+                        fh.write(json.dumps(result["answer"], ensure_ascii=False) + "\n")
+            else:
+                witness = json.loads(pathlib.Path(a.path).read_text(encoding="utf-8"))
+                key = None
+                if a.pubkey:
+                    raw = pathlib.Path(a.pubkey).read_bytes()
+                    key = raw if len(raw) == 32 else bytes.fromhex(
+                        raw.decode("utf-8", "ignore").strip())
+                result = gama_witness.check(witness, a.ledger, key)
+        except gama_witness.WitnessError as exc:
+            print("receipt %s: %s" % (a.action, exc), file=sys.stderr)
+            return 2
+        except ValueError as exc:
+            print("receipt %s: not JSON: %s" % (a.action, exc), file=sys.stderr)
+            return 2
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result.get("ok") or not a.yes else 1
 
     if a.action in ("close", "close-verify"):
         import gama_close

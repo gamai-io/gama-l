@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.12.0 — 2026-12-08
+
+- **`receipt publish LEDGER --to URL --key SEED [--yes]`**: builds the witness payload (`scheme`,
+  `head`, `count`, `at`, `key_id`, `public_key`, Ed25519 signature over `head|count`) and *prints it*
+  without sending unless `--yes` is passed. A dry run says `sent: false` and exits 0; a refused POST
+  is `WitnessError`, not a silent success.
+- **`receipt witness-check WITNESS --ledger L [--pubkey FILE]`**: compares a stored witness answer
+  with the ledger and reports `head_mismatch`, `count_mismatch`, `bad_signature`, `wrong_signer`.
+  This is the check that catches a ledger shortened after the fact — the one failure a hash chain
+  cannot see by itself.
+
+
 ## 3.11.0 — 2026-12-08
 
 - **`POST /close` and `POST /audit`** on `gama-l serve`, so an agent that is not Python can close a
