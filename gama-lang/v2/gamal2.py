@@ -7413,6 +7413,11 @@ def receipt_main(argv=None) -> int:
     pk.add_argument("--to", dest="end", type=int, default=None)
     pk.add_argument("--key", default=None)
     pk.add_argument("--witness", default=None, help="a stored witness answer to include")
+    ic = sub.add_parser("import-csv", help="turn an ERP export into a .gm program of prove statements")
+    ic.add_argument("path")
+    ic.add_argument("--map", dest="mapping", required=True, help="JSON: delimiter, decimal, columns")
+    ic.add_argument("--out", default=None)
+    ic.add_argument("--json", action="store_true", help="print totals instead of the program")
     bd = sub.add_parser("bundle", help="write one .gamab file a reviewer can be sent")
     bd.add_argument("path")
     bd.add_argument("--out", required=True)
@@ -7696,6 +7701,29 @@ def receipt_main(argv=None) -> int:
                 print("  " + line)
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
+
+    if a.action == "import-csv":
+        import gama_import
+        if not os.path.exists(a.path):
+            print("receipt import-csv: no such file: %s" % a.path, file=sys.stderr)
+            return 2
+        try:
+            text = pathlib.Path(a.mapping).read_text(encoding="utf-8")
+            spec = gama_import.parse_map(text)
+            rows = gama_import.read_rows(pathlib.Path(a.path).read_text(encoding="utf-8"), spec)
+            summary = gama_import.totals(rows, spec)
+        except gama_import.ImportError as exc:
+            print("receipt import-csv: %s" % exc, file=sys.stderr)
+            return 2
+        if a.json:
+            print(json.dumps(summary, ensure_ascii=False))
+            return 0
+        program = gama_import.to_program(rows)
+        if a.out:
+            with open(a.out, "w", encoding="utf-8") as fh:
+                fh.write(program)
+        sys.stdout.write(program)
+        return 0
 
     if a.action in ("bundle", "verify-bundle"):
         import gama_pack

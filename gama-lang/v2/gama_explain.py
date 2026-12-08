@@ -71,7 +71,8 @@ EXPLANATIONS = {
     "count_mismatch": ("the witness recorded a different number of receipts than the ledger has now",
                        "the ledger was shortened or extended after the mark was taken"),
     "file_changed": ("a file in the package differs from the sha256 in its manifest",
-                    "gama-l receipt close-pack-verify DIR (compare with the copy you were sent)"),
+                    "gama-l receipt verify-bundle FILE (or close-pack-verify DIR) and compare with "
+                    "the copy you were sent"),
     "file_size_changed": ("a packaged file's size differs from the manifest",
                          "treat the package as altered; ask for a fresh copy"),
     "close_id_mismatch": ("the closing record was edited after it was signed or hashed",
@@ -82,6 +83,11 @@ EXPLANATIONS = {
                   "decide which copy is authoritative before merging them"),
     "only_in_b": ("records exist in the second ledger that the first does not have",
                   "a ledger that is only extended shows this with an empty only_in_a"),
+    "close_unbalanced": ("the period's debits and credits do not cancel, so there is no trial balance",
+                        "fix the export (or the mapping) and re-import; do not round a plug"),
+    "import_bad_map": ("the mapping does not say which column is which, or how numbers are written",
+                       "name `delimiter`, `decimal`, `thousands` and `columns.amount` in the map"),
+    "import_empty": ("the file has no data rows", "check the delimiter and the header"),
     "total_mismatch": ("the closing's total is not what its receipts add up to",
                       "gama-l receipt close-verify CLOSE --ledger LEDGER"),
 }

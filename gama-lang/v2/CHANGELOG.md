@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.26.0 — 2026-12-08
+
+- **`receipt import-csv EXPORT.csv --map MAP.json [--out prog.gm] [--json]`** (`gama_import`): reads an
+  ERP export with the dialect given as an argument — `delimiter`, `decimal`, `thousands`, `header`,
+  `currency`, and `columns` by title or index. `1.234,56` and `1,234.56` are the same number because
+  the map says so, and the two dialects of one export close to the same `accounts_digest` (tested
+  end-to-end). Parentheses and signs are negative. Output is a `.gm` program of `prove` statements, so
+  the hashes are produced by the interpreter and not by the importer.
+- Refusals with stable codes: `close_not_amount` (with the line number), `close_unbalanced` (debits
+  and credits must cancel — no rounding plug), `close_mixed_currency`, `import_bad_map`,
+  `import_empty`.
+- `--explain` for `file_changed` now names `verify-bundle` as well as `close-pack-verify`.
+
+
 ## 3.25.0 — 2026-12-08
 
 - **`receipt bundle LEDGER --out review.gamab [--key] [--period|--from/--to] [--witness]

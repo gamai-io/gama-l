@@ -47,6 +47,10 @@ decision, executes once, and emits a receipt that anyone can check offline.
 - **failures that say what to do**: `receipt verify|audit|close-verify|doc-chain|close-pack-verify
   --explain` prints one line per failure — what was being checked, what failed, and the command that
   settles it — instead of a bare code
+- **an ERP export, with the dialect said out loud**: `receipt import-csv export.csv --map map.json`
+  reads `1.234,56` and `1,234.56` as the same number because the map names the delimiter and the
+  decimal separator; the same export in two dialects closes to the same hash. An unbalanced period is
+  `close_unbalanced`, a bad cell is `close_not_amount` with its line number
 - **one file for a reviewer**: `receipt bundle LEDGER --out review.gamab --key K` writes a single
   reproducible zip (closing, the receipts it sums, a README, a manifest); `receipt verify-bundle
   review.gamab --pubkey issuer.pub --require-signature` checks it with no ledger, no directory, and
