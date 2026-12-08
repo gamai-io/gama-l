@@ -42,6 +42,32 @@ jobs:
         working-directory: gama-lang/v2/vscode
         run: node smoke.js
 
+  attest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.12"
+      - name: Run a test file under attestation
+        id: attest
+        uses: ./.github/actions/attest-run
+        with:
+          command: python3 -m unittest discover -s gama-lang/v2/tests -p "test_money.py"
+          tool: money-tests
+          ledger: .gama/ci.jsonl
+          sign: "true"
+      - name: Show the receipt that step produced
+        env:
+          HEAD: ${{ steps.attest.outputs.head }}
+        run: |
+          test -n "$HEAD" || { echo "no head output"; exit 1; }
+          gama-l receipt verify .gama/ci.jsonl
+          gama-l receipt audit .gama/ci.jsonl --anchor .gama/ci.jsonl.anchor.json
+          python3 -c 'import json,sys; rows=[json.loads(l) for l in open(".gama/ci.jsonl") if l.strip()]; print("receipts:", len(rows), "| tool:", rows[-1]["value"]["tool"], "| exit:", rows[-1]["value"]["exit"])'
+
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 20

@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.30.1 — 2026-12-08
+
+- **Dogfood:** `ci.yml` gains an `attest` job that runs one test file through
+  `./.github/actions/attest-run`, then verifies and audits the ledger it wrote and prints the tool and
+  exit code from the receipt. An action nobody uses in its own repository is a claim without an
+  example.
+
+
 ## 3.30.0 — 2026-12-08
 
 - **`.github/actions/attest-run`**: a composite action that runs a command under `receipt run-wrap`,
