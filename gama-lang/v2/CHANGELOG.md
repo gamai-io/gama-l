@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.27.1 — 2026-12-08
+
+- Fix a test that only failed on Python 3.10: `test_a_denied_call_never_runs` set an environment
+  variable and hoped the stub gate would read it. It now injects a fake `gama_guard` module, which is
+  what `_gate` actually imports, so the refusal is tested the same way on every version. No runtime
+  change.
+
+
 ## 3.27.0 — 2026-12-08
 
 - **`receipt run-wrap --tool NAME -- COMMAND ...`** (`gama_wrap`, `gama_wrap.wrap()`): runs any command

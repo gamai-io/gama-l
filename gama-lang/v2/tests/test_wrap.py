@@ -68,11 +68,31 @@ class WrapTests(unittest.TestCase):
         self.assertEqual(json.loads(Path(self.ledger).read_text().splitlines()[0])["value"]["exit"], 3)
 
     def test_a_denied_call_never_runs(self):
-        os.environ["GATE_VERDICT"] = "deny"
+        # A fake guard module, not an environment variable: this test must fail the same way on every
+        # Python version, and a module in sys.modules is what `_gate` actually imports.
+        import types
+        fake = types.ModuleType("gama_guard")
+
+        class GuardDenied(RuntimeError):
+            pass
+
+        class GuardUnavailable(RuntimeError):
+            pass
+
+        def require(tool, args, user_text=""):
+            raise GuardDenied("guard: denied by the test")
+
+        fake.GuardDenied = GuardDenied
+        fake.GuardUnavailable = GuardUnavailable
+        fake.require = require
         marker = self.dir / "ran.txt"
-        with self.assertRaises(W.WrapError) as caught:
-            W.wrap("danger", [sys.executable, "-c",
-                              "open(%r, 'w').write('x')" % str(marker)], self.ledger)
+        sys.modules["gama_guard"] = fake
+        try:
+            with self.assertRaises(W.WrapError) as caught:
+                W.wrap("danger", [sys.executable, "-c",
+                                  "open(%r, 'w').write('x')" % str(marker)], self.ledger)
+        finally:
+            sys.modules.pop("gama_guard", None)
         self.assertEqual(caught.exception.code, "wrap_denied")
         self.assertFalse(marker.exists())
         self.assertFalse(Path(self.ledger).exists())
