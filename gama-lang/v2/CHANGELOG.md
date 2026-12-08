@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.28.0 — 2026-12-08
+
+- **`docs/verify.html`** (shipped as `gama_l_docs/verify.html`): one static page that verifies a
+  `.gamab` in the browser with no server, no install and no network. It unpacks the zip in JS
+  (`DecompressionStream`), checks each file against the manifest, recomputes every receipt hash and
+  `prev` link, recomputes `close_id` from the canonical body, adds the per-account totals, and
+  verifies the Ed25519 signature through WebCrypto. A browser without Ed25519 support reports the
+  signature as `SKIP` with the reason instead of pretending.
+- Tested with Playwright against headless Chromium: a good bundle passes ten checks; a one-byte change
+  in `receipts.jsonl` fails `manifest` and `receipt hashes`; a file that is not a zip fails at `bundle`.
+  CI skips this test when Playwright is not installed — that is stated, not hidden.
+
+
 ## 3.27.1 — 2026-12-08
 
 - Fix a test that only failed on Python 3.10: `test_a_denied_call_never_runs` set an environment

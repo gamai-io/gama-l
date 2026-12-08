@@ -13,6 +13,7 @@ PAIRS = {
     "llms-full.txt": "llms-full.txt",
     "REVIEW.md": "REVIEW.md",
     "SPEC_AGENT.md": "SPEC_AGENT.md",
+    "docs/verify.html": "verify.html",
 }
 
 

@@ -47,6 +47,10 @@ decision, executes once, and emits a receipt that anyone can check offline.
 - **failures that say what to do**: `receipt verify|audit|close-verify|doc-chain|close-pack-verify
   --explain` prints one line per failure — what was being checked, what failed, and the command that
   settles it — instead of a bare code
+- **checked in a tab, not on our server**: `docs/verify.html` is one static file — drop a `.gamab` on
+  it and it checks the manifest digests, every receipt hash, the chain, `close_id`, the total and the
+  Ed25519 signature with WebCrypto, all locally (tested in headless Chromium: 10 checks PASS on a good
+  bundle, and on a one-byte change it names `receipts.jsonl` and fails)
 - **any command can leave a receipt**: `receipt run-wrap --tool name -- cmd args` gates the call,
   runs it, and writes a signed record with `argv_sha256`, exit code, `stdout_sha256`, duration and the
   decision — the arguments themselves never enter the ledger. The MCP server exposes the same as

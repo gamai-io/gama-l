@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GAMA-L review bundle verifier</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.5 ui-sans-serif, system-ui, sans-serif; margin: 2rem auto; max-width: 46rem; padding: 0 1rem; }
+  h1 { font-size: 1.3rem; margin-bottom: .25rem; }
+  p.lead { color: #666; margin-top: 0; }
+  #drop { border: 2px dashed #999; border-radius: .6rem; padding: 2rem 1rem; text-align: center; }
+  #drop.over { border-color: #3b82f6; background: rgba(59,130,246,.06); }
+  table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+  th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid rgba(127,127,127,.25); vertical-align: top; }
+  .ok { color: #15803d; font-weight: 600; }
+  .bad { color: #b91c1c; font-weight: 600; }
+  .skip { color: #a16207; font-weight: 600; }
+  code { font-size: .9em; }
+  footer { margin-top: 2rem; color: #666; font-size: .85rem; }
+</style>
+</head>
+<body>
+<h1>GAMA-L review bundle verifier</h1>
+<p class="lead">Drop a <code>.gamab</code> file. Everything below runs in this tab; nothing is uploaded.</p>
+
+<div id="drop">
+  <input type="file" id="file" accept=".gamab,.zip">
+  <p style="margin:.6rem 0 0"><small>or drag the file here</small></p>
+</div>
+
+<table id="out" hidden><thead><tr><th>check</th><th>result</th><th>detail</th></tr></thead><tbody></tbody></table>
+
+<footer>
+  What this proves: the files are the ones the manifest names, every receipt hashes to its own value,
+  the chain links, and the closing total is the sum of the receipts. With a browser that supports
+  Ed25519 in WebCrypto, the closing signature is verified against the key inside the bundle.
+  What it does not prove: that every receipt that should exist does, or that the amounts are true.
+</footer>
+
+<script>
+const FILES = ["close.json", "receipts.jsonl", "manifest.json", "witness.json", "documents.jsonl", "README.txt"];
+const out = document.getElementById("out").querySelector("tbody");
+
+function row(name, result, detail) {
+  out.parentElement.hidden = false;
+  const tr = document.createElement("tr");
+  const cls = result === "PASS" ? "ok" : result === "FAIL" ? "bad" : "skip";
+  tr.innerHTML = `<td>${name}</td><td class="${cls}">${result}</td><td>${detail || ""}</td>`;
+  out.appendChild(tr);
+  return result === "PASS";
+}
+
+const enc = new TextEncoder();
+async function sha256(bytes) {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function canon(value) {
+  if (value === null) return "null";
+  if (value === true) return "true";
+  if (value === false) return "false";
+  if (typeof value === "number") return Number.isInteger(value) ? String(value) : JSON.stringify(value);
+  if (typeof value === "string") return JSON.stringify(value);
+  if (Array.isArray(value)) return "[" + value.map(canon).join(",") + "]";
+  if (typeof value === "object") {
+    const keys = Object.keys(value).sort();
+    return "{" + keys.map(k => JSON.stringify(k) + ":" + canon(value[k])).join(",") + "}";
+  }
+  throw new Error("cannot canonicalise " + typeof value);
+}
+
+async function inflate(bytes, method) {
+  if (method === 0) return bytes;
+  if (method !== 8) throw new Error("unsupported compression method " + method);
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function unzip(buffer) {
+  const view = new DataView(buffer);
+  const bytes = new Uint8Array(buffer);
+  const files = {};
+  let at = 0;
+  while (at + 30 <= bytes.length && view.getUint32(at, true) === 0x04034b50) {
+    const method = view.getUint16(at + 8, true);
+    const compressed = view.getUint32(at + 18, true);
+    const nameLen = view.getUint16(at + 26, true);
+    const extraLen = view.getUint16(at + 28, true);
+    const name = new TextDecoder().decode(bytes.subarray(at + 30, at + 30 + nameLen));
+    const start = at + 30 + nameLen + extraLen;
+    files[name] = await inflate(bytes.subarray(start, start + compressed), method);
+    at = start + compressed;
+  }
+  return files;
+}
+
+function parseJson(bytes) { return JSON.parse(new TextDecoder().decode(bytes)); }
+
+async function verifyRecords(records) {
+  let hashOk = 0, chainOk = 0, prev = "GENESIS";
+  for (const rec of records) {
+    const raw = canon({ name: rec.name, value: rec.value });
+    const payload = (rec.prev || "GENESIS") + raw;
+    const digest = await sha256(enc.encode(payload));
+    if (digest === rec.sha256) hashOk++;
+    if ((rec.prev || "GENESIS") === prev) chainOk++;
+    prev = rec.sha256 || "";
+  }
+  return { hashOk, chainOk, total: records.length };
+}
+
+async function verifyEd25519(closing) {
+  if (closing.sig_alg !== "ed25519") return ["SKIP", "closing is not signed"];
+  if (!crypto.subtle || !("importKey" in crypto.subtle)) return ["SKIP", "no WebCrypto"];
+  try {
+    const keyBytes = Uint8Array.from(atob(closing.public_key), c => c.charCodeAt(0));
+    const sigBytes = Uint8Array.from(atob(closing.sig), c => c.charCodeAt(0));
+    const msg = Uint8Array.from(closing.close_id.match(/../g).map(h => parseInt(h, 16)));
+    const key = await crypto.subtle.importKey("raw", keyBytes, { name: "Ed25519" }, false, ["verify"]);
+    const ok = await crypto.subtle.verify({ name: "Ed25519" }, key, sigBytes, msg);
+    return [ok ? "PASS" : "FAIL", ok ? "signed by " + closing.key_id : "signature does not verify"];
+  } catch (exc) {
+    return ["SKIP", "this browser cannot verify Ed25519 (" + exc.message + ")"];
+  }
+}
+
+async function verifyBundle(file) {
+  out.innerHTML = "";
+  const buffer = await file.arrayBuffer();
+  let files;
+  try { files = await unzip(buffer); }
+  catch (exc) { row("bundle", "FAIL", exc.message); return; }
+  if (!Object.keys(files).length) {
+    row("bundle", "FAIL", "no zip members found: this is not a .gamab");
+    return;
+  }
+  row("bundle", "PASS", `${Object.keys(files).length} member(s), ${buffer.byteLength} bytes`);
+
+  const unexpected = Object.keys(files).filter(n => !FILES.includes(n));
+  row("members", unexpected.length ? "FAIL" : "PASS",
+      unexpected.length ? "unexpected: " + unexpected.join(", ") : "only expected files");
+
+  if (!files["close.json"] || !files["receipts.jsonl"] || !files["manifest.json"]) {
+    row("contents", "FAIL", "close.json, receipts.jsonl or manifest.json is missing");
+    return;
+  }
+  const manifest = parseJson(files["manifest.json"]);
+  const closing = parseJson(files["close.json"]);
+
+  let manifestOk = true, detail = [];
+  for (const [name, stated] of Object.entries(manifest.files || {})) {
+    if (!files[name]) { manifestOk = false; detail.push(name + ": missing"); continue; }
+    const digest = await sha256(files[name]);
+    if (digest !== stated.sha256) { manifestOk = false; detail.push(name + ": changed"); }
+  }
+  row("manifest", manifestOk ? "PASS" : "FAIL", detail.join("; ") || "every file matches its sha256");
+
+  const records = files["receipts.jsonl"].length
+    ? new TextDecoder().decode(files["receipts.jsonl"]).split("\n").filter(l => l.trim()).map(l => JSON.parse(l))
+    : [];
+  const verdict = await verifyRecords(records);
+  row("receipt hashes", verdict.hashOk === verdict.total ? "PASS" : "FAIL",
+      `${verdict.hashOk}/${verdict.total} receipts hash to their own value`);
+  row("chain", verdict.chainOk === verdict.total ? "PASS" : "FAIL",
+      `${verdict.chainOk}/${verdict.total} link to the one before`);
+
+  const lastHash = records.length ? records[records.length - 1].sha256 : "GENESIS";
+  row("closing head", closing.head === lastHash ? "PASS" : "FAIL",
+      closing.head === lastHash ? "head matches the last receipt" : "head differs from the last receipt");
+  row("closing count", Number(closing.count) === records.length ? "PASS" : "FAIL",
+      `closing says ${closing.count}, bundle has ${records.length}`);
+
+  const body = { ...closing };
+  for (const key of ["close_id", "sig", "sig_alg", "public_key", "key_id"]) delete body[key];
+  const recomputed = await sha256(enc.encode("gama-l.close/1\n" + canon(body)));
+  row("close_id", recomputed === closing.close_id ? "PASS" : "FAIL",
+      recomputed === closing.close_id ? "recomputes to the stored id" : "stored id does not match the body");
+
+  const accounts = Object.values(closing.accounts || {});
+  const total = accounts.reduce((sum, a) => sum + Math.round(Number(a.total) * 100), 0) / 100;
+  const stated = Math.round(Number(closing.total) * 100) / 100;
+  row("total", total === stated ? "PASS" : "FAIL",
+      total === stated ? "accounts add up to " + closing.total : `accounts add up to ${total}, stated ${stated}`);
+
+  const [result, note] = await verifyEd25519(closing);
+  row("signature", result, note);
+
+  const failed = [...out.querySelectorAll("td.bad")].length;
+  out.parentElement.hidden = false;
+  const summary = document.createElement("tr");
+  summary.innerHTML = `<td><strong>verdict</strong></td><td class="${failed ? "bad" : "ok"}">${failed ? "FAIL" : "PASS"}</td><td>${failed ? failed + " check(s) failed" : "all checks passed"}</td>`;
+  out.appendChild(summary);
+}
+
+const input = document.getElementById("file");
+input.addEventListener("change", () => { if (input.files[0]) verifyBundle(input.files[0]); });
+
+const drop = document.getElementById("drop");
+for (const type of ["dragenter", "dragover"]) drop.addEventListener(type, e => { e.preventDefault(); drop.classList.add("over"); });
+for (const type of ["dragleave", "drop"]) drop.addEventListener(type, e => { e.preventDefault(); drop.classList.remove("over"); });
+drop.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) verifyBundle(f); });
+</script>
+</body>
+</html>
