@@ -262,3 +262,45 @@ def to_csv(body: dict) -> str:
                                          sum(item["count"] for item in accounts.values()),
                                          body.get("total")))
     return "\n".join(lines) + "\n"
+
+
+def cover(closings: list) -> dict:
+    """Which records a set of closings covers, which are missing, and whether they chain.
+
+    Closings answer "what did the month add up to"; this answers the question that comes right after:
+    "and is any stretch of the ledger unclosed?" Gaps are as important as totals, because an auditor
+    shown three tidy months has no way to notice that April was never closed.
+    """
+    problems = []
+    ordered = sorted(closings, key=lambda item: int(item.get("from_index", 0)))
+    rows = []
+    for item in ordered:
+        try:
+            low, high = int(item["from_index"]), int(item["to_index"])
+        except (KeyError, TypeError, ValueError):
+            problems.append("closing_without_range")
+            continue
+        if low < 1 or high < low:
+            problems.append("bad_range: %s..%s" % (low, high))
+            continue
+        rows.append((low, high, item.get("close_id"), item.get("prev_close"), high - low + 1))
+    gaps, overlaps = [], []
+    previous = None
+    for low, high, close_id, prev_close, _count in rows:
+        if previous is not None:
+            prev_high, prev_id = previous
+            if low == prev_high + 1:
+                if prev_close not in (None, prev_id):
+                    problems.append("broken_close_chain: %s..%s names %s, previous is %s"
+                                    % (low, high, str(prev_close)[:8], str(prev_id)[:8]))
+            elif low > prev_high + 1:
+                gaps.append({"after": prev_high, "before": low, "missing": low - prev_high - 1})
+            else:
+                overlaps.append({"from": low, "to": min(high, prev_high)})
+        previous = (high, close_id)
+    return {"ok": not problems and not gaps and not overlaps,
+            "closings": len(rows),
+            "covered_records": sum(row[4] for row in rows),
+            "gaps": gaps, "overlaps": overlaps, "problems": problems,
+            "ranges": [{"from_index": low, "to_index": high, "close_id": close_id}
+                       for low, high, close_id, _prev, _count in rows]}

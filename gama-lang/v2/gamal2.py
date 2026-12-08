@@ -7307,6 +7307,9 @@ def receipt_main(argv=None) -> int:
     df.add_argument("a")
     df.add_argument("b")
     df.add_argument("--explain", action="store_true")
+    cvr = sub.add_parser("close-cover", help="which records a set of closings covers, and the gaps")
+    cvr.add_argument("files", nargs="+")
+    cvr.add_argument("--explain", action="store_true")
     cc = sub.add_parser("close-csv", help="the closing as a CSV table, one row per account")
     cc.add_argument("path")
     cc.add_argument("--from", dest="start", type=int, default=None)
@@ -7477,6 +7480,24 @@ def receipt_main(argv=None) -> int:
                 print("  " + line)
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["identical"] else 1
+
+    if a.action == "close-cover":
+        import gama_close
+        closings = []
+        for path in a.files:
+            try:
+                closings.append(json.loads(pathlib.Path(path).read_text(encoding="utf-8")))
+            except (OSError, ValueError) as exc:
+                print("receipt close-cover: %s: %s" % (path, exc), file=sys.stderr)
+                return 2
+        result = gama_close.cover(closings)
+        if getattr(a, "explain", False) and not result["ok"]:
+            import gama_explain
+            codes = ["close_gap"] if result["gaps"] else []
+            for line in gama_explain.to_lines(codes):
+                print("  " + line)
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["ok"] else 1
 
     if a.action == "close-csv":
         import gama_close

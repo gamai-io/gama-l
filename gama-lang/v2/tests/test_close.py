@@ -54,6 +54,35 @@ class ClosingTests(unittest.TestCase):
         self.assertEqual(body["total"], "401.00")
         self.assertEqual(body["count"], 3)
 
+    def test_cover_reports_a_gap_between_two_closings(self):
+        first = C.build(str(self.ledger), 1, 1)
+        third = C.build(str(self.ledger), 3, 3)
+        result = C.cover([first, third])
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["gaps"], [{"after": 1, "before": 3, "missing": 1}])
+
+    def test_cover_accepts_a_contiguous_run(self):
+        first = C.build(str(self.ledger), 1, 2)
+        second = C.build(str(self.ledger), 3, 3, first)
+        result = C.cover([second, first])
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["covered_records"], 3)
+        self.assertEqual([r["from_index"] for r in result["ranges"]], [1, 3])
+
+    def test_cover_reports_an_overlap(self):
+        first = C.build(str(self.ledger), 1, 2)
+        again = C.build(str(self.ledger), 1, 2)
+        result = C.cover([first, again])
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["overlaps"], [{"from": 1, "to": 2}])
+
+    def test_cover_reports_a_broken_close_chain(self):
+        first = C.build(str(self.ledger), 1, 1)
+        stranger = dict(C.build(str(self.ledger), 2, 2), prev_close="0" * 64)
+        result = C.cover([first, stranger])
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["problems"][0].startswith("broken_close_chain"))
+
     def test_a_period_selects_its_records(self):
         import datetime
         body = C.build(str(self.ledger), period=datetime.date.today().strftime("%Y-%m"))

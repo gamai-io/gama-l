@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.19.0 — 2026-12-08
+
+- **`receipt close-cover CLOSE... [--explain]`**: given a set of closings, reports which records they
+  cover, the gaps between them (`{"after": 1, "before": 3, "missing": 1}`), the overlaps, and a
+  `prev_close` that does not name the close before it (`broken_close_chain`). A ledger can be closed
+  in three tidy months with a fourth missing, and the totals alone will never say so.
+
+
 ## 3.18.0 — 2026-12-08
 
 - **`--period YYYY-MM`** on `receipt close` and `receipt close-csv`: the range is the receipts whose
