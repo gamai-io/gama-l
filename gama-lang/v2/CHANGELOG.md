@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.15.0 — 2026-12-08
+
+- **`--explain`** on `receipt verify`, `audit`, `close-verify`, `doc-chain` and `close-pack-verify`:
+  each failure is printed as `code: what was checked and what failed  ->  the command that settles
+  it`, followed by the usual JSON. Codes are matched by shape where they carry an index or a count
+  (`cosig_1:bad_signature`, `need_4_signers`), and a code with no recorded explanation says so rather
+  than guessing. A guard test fails if a code the modules emit has no explanation.
+
+
 ## 3.14.0 — 2026-12-08
 
 - **`receipt close-pack LEDGER --out DIR [--key SEED] [--witness FILE]`**: a reviewer package —

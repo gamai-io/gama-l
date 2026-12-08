@@ -7277,6 +7277,8 @@ def receipt_main(argv=None) -> int:
     v.add_argument("path")
     v.add_argument("--json", action="store_true")
     v.add_argument("--require-signature", action="store_true")
+    v.add_argument("--explain", action="store_true",
+                   help="print what each failure means and the command that settles it")
     v.add_argument("--require-signers", type=int, default=0,
                    help="fail unless a record carries at least N distinct valid signatures")
     c = sub.add_parser("countersign", help="ask a witness to sign each digest and store the answer")
@@ -7311,6 +7313,7 @@ def receipt_main(argv=None) -> int:
     pkv = sub.add_parser("close-pack-verify", help="check a reviewer package offline")
     pkv.add_argument("path")
     pkv.add_argument("--pubkey", default=None)
+    pkv.add_argument("--explain", action="store_true")
     pu = sub.add_parser("publish", help="publish the ledger head to a witness (dry run unless --yes)")
     pu.add_argument("path")
     pu.add_argument("--to", required=True, help="witness URL")
@@ -7332,6 +7335,7 @@ def receipt_main(argv=None) -> int:
     cv.add_argument("path")
     cv.add_argument("--ledger", default=None)
     cv.add_argument("--pubkey", default=None)
+    cv.add_argument("--explain", action="store_true")
     dc = sub.add_parser("doc-digest", help="digest one fiscal document under a named profile")
     dc.add_argument("path")
     dc.add_argument("--profile", default=None)
@@ -7339,6 +7343,7 @@ def receipt_main(argv=None) -> int:
     dh.add_argument("path")
     dh.add_argument("--profile", default=None)
     dh.add_argument("--seal", default=None, help="write pih/doc_id into --seal so the chain can be shipped")
+    dh.add_argument("--explain", action="store_true")
     qr = sub.add_parser("qr", help="emit a signed TLV blob for a QR code (head + count)")
     qr.add_argument("path")
     qr.add_argument("--key", required=True, help="32-byte seed file")
@@ -7360,6 +7365,7 @@ def receipt_main(argv=None) -> int:
     au.add_argument("path")
     au.add_argument("--anchor", default=None, help="a file with {head, count} to detect truncation")
     au.add_argument("--json", action="store_true")
+    au.add_argument("--explain", action="store_true")
     k = sub.add_parser("keygen", help="write an Ed25519 receipt key (32-byte seed) and its public key")
     k.add_argument("path")
     k.add_argument("--public", default=None)
@@ -7466,6 +7472,10 @@ def receipt_main(argv=None) -> int:
             raw = pathlib.Path(a.pubkey).read_bytes()
             key = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
         result = gama_pack.verify(a.path, key)
+        if getattr(a, "explain", False) and result.get("problems"):
+            import gama_explain
+            for line in gama_explain.to_lines(result["problems"]):
+                print("  " + line)
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
 
@@ -7498,6 +7508,10 @@ def receipt_main(argv=None) -> int:
         except ValueError as exc:
             print("receipt %s: not JSON: %s" % (a.action, exc), file=sys.stderr)
             return 2
+        if getattr(a, "explain", False) and result.get("problems"):
+            import gama_explain
+            for line in gama_explain.to_lines(result["problems"]):
+                print("  " + line)
         print(json.dumps(result, ensure_ascii=False))
         if a.action == "publish":
             return 0 if (result.get("ok") or not a.yes) else 1
@@ -7532,6 +7546,10 @@ def receipt_main(argv=None) -> int:
                 key = raw if len(raw) == 32 else bytes.fromhex(
                     raw.decode("utf-8", "ignore").strip())
             result = gama_close.verify(closing, a.ledger, key)
+            if getattr(a, "explain", False) and result.get("problems"):
+                import gama_explain
+                for line in gama_explain.to_lines(result["problems"]):
+                    print("  " + line)
         except gama_close.CloseError as exc:
             print("receipt %s: %s" % (a.action, exc), file=sys.stderr)
             return 2
@@ -7563,6 +7581,10 @@ def receipt_main(argv=None) -> int:
                     for item in docs:
                         fh.write(json.dumps(item, ensure_ascii=False) + "\n")
             result = gama_fiscal.verify_chain(docs, profile)
+            if getattr(a, "explain", False) and result.get("problems"):
+                import gama_explain
+                for line in gama_explain.to_lines(result["problems"]):
+                    print("  " + line)
         except gama_fiscal.FiscalError as exc:
             print("receipt %s: %s" % (a.action, exc), file=sys.stderr)
             return 2
@@ -7659,6 +7681,10 @@ def receipt_main(argv=None) -> int:
             print("receipt audit: no such file: %s" % a.path, file=sys.stderr)
             return 2
         result = R.audit_file(a.path, a.anchor)
+        if getattr(a, "explain", False) and result.get("problems"):
+            import gama_explain
+            for line in gama_explain.to_lines(result["problems"]):
+                print("  " + line)
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
 
@@ -7686,6 +7712,10 @@ def receipt_main(argv=None) -> int:
             return 2
         result = R.verify_file(a.path, require_signature=a.require_signature,
                                require_signers=a.require_signers)
+        if getattr(a, "explain", False) and result.get("problems"):
+            import gama_explain
+            for line in gama_explain.to_lines(result["problems"]):
+                print("  " + line)
         if a.json:
             print(json.dumps(result, ensure_ascii=False))
         else:
