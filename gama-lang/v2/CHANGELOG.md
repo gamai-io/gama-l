@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.28.1 — 2026-12-08
+
+- Fix: `verify.html` was copied into `gama_l_docs/` but the wheel's package data listed only
+  `*.md` and `*.txt`, so the page was not shipped — found by installing 3.28.0 and looking for the
+  file instead of trusting the build. `*.html` is now included.
+
+
 ## 3.28.0 — 2026-12-08
 
 - **`docs/verify.html`** (shipped as `gama_l_docs/verify.html`): one static page that verifies a

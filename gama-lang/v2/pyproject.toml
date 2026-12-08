@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gama-l"
-version = "3.28.0"
+version = "3.28.1"
 description = "GAMA-L 2.0 core language: parser, type/effect checker, interpreter and LSP."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -40,5 +40,5 @@ packages = ["gama_l_examples", "gama_l_docs"]
 # `gama-l doctor` reported FAIL (audit, 2026-11-29). They now travel with the package and `gama-l examples`
 # writes them out.
 [tool.setuptools.package-data]
-gama_l_docs = ["*.md", "*.txt"]
+gama_l_docs = ["*.md", "*.txt", "*.html"]
 gama_l_examples = ["*.gm"]
