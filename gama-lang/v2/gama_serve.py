@@ -117,7 +117,7 @@ def _make_handler(gamal2_module, token: str):
                 _json_response(self, 401, {"ok": False, "error": "unauthorized"})
                 return
             body = self._body()
-            if self.path in ("/close", "/audit"):
+            if self.path in ("/close", "/audit", "/pack"):
                 _json_response(self, 200, _ledger_op(self.path, body))
                 return
             source = body.get("source")
@@ -152,6 +152,16 @@ def _ledger_op(path: str, body: dict) -> dict:
             import gama_receipt
             return gama_receipt.audit_file(ledger, body.get("anchor"))
         import gama_close
+        if path == "/pack":
+            import gama_pack
+            out = body.get("out")
+            if not isinstance(out, str) or not out.strip():
+                return {"ok": False, "error": "out is required (a directory to write)"}
+            try:
+                manifest = gama_pack.build(ledger, out, None, body.get("from"), body.get("to"))
+            except gama_close.CloseError as exc:
+                return {"ok": False, "error": str(exc), "code": exc.code}
+            return {"ok": True, "manifest": manifest, "dir": out}
         previous = body.get("previous")
         if previous is not None and not isinstance(previous, dict):
             return {"ok": False, "error": "previous must be an object"}

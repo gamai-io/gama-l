@@ -200,3 +200,24 @@ def verify(closing: dict, ledger_path: str | None = None, public_key: bytes | No
             "to_index": closing.get("to_index"), "count": closing.get("count"),
             "head": closing.get("head"), "accounts": len(closing.get("accounts") or {}),
             "total": closing.get("total"), "recomputed": recomputed is not None}
+
+
+def to_csv(body: dict) -> str:
+    """The closing as an accountant's table: one row per account, sorted, with the currency named.
+
+    No grand-total row when the accounts hold more than one currency — adding BAM to EUR and calling
+    it a total is the arithmetic this module refuses everywhere else.
+    """
+    accounts = body.get("accounts") or {}
+    currencies = {item["currency"] for item in accounts.values()}
+    lines = ["account,currency,count,total"]
+    for account, item in sorted(accounts.items()):
+        name = str(account)
+        if any(ch in name for ch in ',"\n'):
+            name = '"' + name.replace('"', '""') + '"'
+        lines.append("%s,%s,%d,%s" % (name, item["currency"], item["count"], item["total"]))
+    if len(currencies) == 1 and accounts:
+        lines.append("TOTAL,%s,%d,%s" % (currencies.pop(),
+                                         sum(item["count"] for item in accounts.values()),
+                                         body.get("total")))
+    return "\n".join(lines) + "\n"

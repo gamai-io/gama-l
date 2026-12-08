@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.16.0 — 2026-12-08
+
+- **`receipt close-csv LEDGER [--from N] [--to N] [--out FILE]`**: the closing as
+  `account,currency,count,total` rows, sorted, with a `TOTAL` row only when the period holds one
+  currency. Two currencies across accounts means no grand total, because a total over BAM and EUR is
+  the arithmetic this module refuses everywhere else. Account names containing a comma or a quote are
+  escaped.
+- **`POST /pack`** on `gama-l serve`: writes the reviewer package for a ledger and returns its
+  manifest. Like `/close`, it does **not** sign — a key stays where the key lives.
+
+
 ## 3.15.0 — 2026-12-08
 
 - **`--explain`** on `receipt verify`, `audit`, `close-verify`, `doc-chain` and `close-pack-verify`:

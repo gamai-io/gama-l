@@ -7303,6 +7303,11 @@ def receipt_main(argv=None) -> int:
     cd_.add_argument("--chain", default=None,
                      help="comma-separated ancestor files, root first; every hop must narrow")
     cd_.add_argument("--pubkey", default=None)
+    cc = sub.add_parser("close-csv", help="the closing as a CSV table, one row per account")
+    cc.add_argument("path")
+    cc.add_argument("--from", dest="start", type=int, default=None)
+    cc.add_argument("--to", dest="end", type=int, default=None)
+    cc.add_argument("--out", default=None)
     pk = sub.add_parser("close-pack", help="write a reviewer package (close + receipts + manifest)")
     pk.add_argument("path")
     pk.add_argument("--out", required=True)
@@ -7446,6 +7451,22 @@ def receipt_main(argv=None) -> int:
                 result["problems"] = result["problems"] + verdict["problems"]
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
+
+    if a.action == "close-csv":
+        import gama_close
+        if not os.path.exists(a.path):
+            print("receipt close-csv: no such file: %s" % a.path, file=sys.stderr)
+            return 2
+        try:
+            text = gama_close.to_csv(gama_close.build(a.path, a.start, a.end))
+        except gama_close.CloseError as exc:
+            print("receipt close-csv: %s" % exc, file=sys.stderr)
+            return 2
+        if a.out:
+            with open(a.out, "w", encoding="utf-8") as fh:
+                fh.write(text)
+        sys.stdout.write(text)
+        return 0
 
     if a.action in ("close-pack", "close-pack-verify"):
         import gama_pack

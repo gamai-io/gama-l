@@ -125,6 +125,23 @@ class ServeTests(unittest.TestCase):
             self.assertTrue(body["ok"])
             self.assertEqual(body["records"], 1)
 
+    def test_pack_over_http_writes_a_verifiable_package(self):
+        import subprocess
+        import tempfile
+        import gama_pack
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = str(Path(tmp) / "l.jsonl")
+            program = Path(tmp) / "p.gm"
+            program.write_text('prove a = { account: "1", currency: "BAM", amount: "10.00" }\n')
+            subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "run", str(program)],
+                           capture_output=True,
+                           env=dict(os.environ, GAMA_L_PROOF_LEDGER=ledger, PYTHONPATH=str(ROOT)))
+            status, body = self._post("/pack", {"ledger": ledger, "out": str(Path(tmp) / "pack")})
+            self.assertEqual(status, 200)
+            self.assertTrue(body["ok"], body)
+            self.assertIn("close.json", body["manifest"]["files"])
+            self.assertTrue(gama_pack.verify(str(Path(tmp) / "pack"))["ok"])
+
     def test_a_missing_source_is_a_400(self):
         status, body = self._post("/check", {})
         self.assertEqual(status, 400)
@@ -162,6 +179,7 @@ class ServeTokenTests(ServeTests):
     test_close_over_http_returns_the_same_body_as_the_cli = None
     test_close_refuses_a_missing_ledger_and_a_non_amount_receipt = None
     test_audit_over_http_reports_a_missing_seq_as_chain_shape = None
+    test_pack_over_http_writes_a_verifiable_package = None
 
 
 if __name__ == "__main__":

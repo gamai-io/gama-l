@@ -54,6 +54,20 @@ class ClosingTests(unittest.TestCase):
         self.assertEqual(body["total"], "401.00")
         self.assertEqual(body["count"], 3)
 
+    def test_the_csv_has_one_row_per_account_and_a_total(self):
+        text = C.to_csv(C.build(str(self.ledger)))
+        lines = text.strip().splitlines()
+        self.assertEqual(lines[0], "account,currency,count,total")
+        self.assertIn("1200,BAM,2,351.00", lines)
+        self.assertEqual(lines[-1], "TOTAL,BAM,3,401.00")
+
+    def test_the_csv_omits_a_total_when_currencies_differ(self):
+        self._write('prove e = { account: "9999", currency: "EUR", amount: "9.00" }\n')
+        text = C.to_csv(C.build(str(self.ledger)))
+        self.assertNotIn("TOTAL", text)
+        self.assertIn("1200,BAM,2,351.00", text)
+        self.assertIn("9999,EUR,1,9.00", text)
+
     def test_a_closing_verifies_against_its_own_ledger(self):
         body = C.build(str(self.ledger))
         result = C.verify(body, str(self.ledger))
