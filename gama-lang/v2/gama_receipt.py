@@ -437,3 +437,29 @@ def cosign_file(path: str, seed: bytes, role: str = "approver") -> dict:
         _write_records(path, records)
     return {"ok": added > 0 or not records, "signed": added, "key_id": key_id,
             "records": len(records)}
+
+
+# --------------------------------------------------------------------------- two ledgers
+def diff_files(path_a: str, path_b: str) -> dict:
+    """Compare two ledgers hash by hash: the shared prefix, the first disagreement, the extras.
+
+    The useful question is rarely "are they equal" but "where do they part": a copy that was extended
+    shares its whole history, and a copy that was rewritten diverges at the first edited record.
+    """
+    a = load_records(path_a)
+    b = load_records(path_b)
+    common = 0
+    for left, right in zip(a, b):
+        if str(left.get("sha256")) != str(right.get("sha256")):
+            break
+        common += 1
+    only_a = [{"index": index, "id": rec.get("id"), "name": rec.get("name"),
+               "sha256": rec.get("sha256")} for index, rec in enumerate(a[common:], common + 1)]
+    only_b = [{"index": index, "id": rec.get("id"), "name": rec.get("name"),
+               "sha256": rec.get("sha256")} for index, rec in enumerate(b[common:], common + 1)]
+    return {"identical": common == len(a) == len(b),
+            "common_prefix": common,
+            "length_a": len(a), "length_b": len(b),
+            "first_divergence": common + 1 if common < min(len(a), len(b)) else None,
+            "only_in_a": only_a[:20], "only_in_b": only_b[:20],
+            "only_in_a_count": len(only_a), "only_in_b_count": len(only_b)}

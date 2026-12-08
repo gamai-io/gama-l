@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.17.0 — 2026-12-08
+
+- **`receipt diff A B [--explain]`**: compares two ledgers hash by hash and reports `common_prefix`,
+  `length_a`/`length_b`, `first_divergence` (only when one side edited a record rather than extended
+  or cut the other), and the records present on only one side. Exit code 0 when identical, 1 when not.
+  `--explain` adds `diverged` / `only_in_a` / `only_in_b` sentences.
+
+
 ## 3.16.0 — 2026-12-08
 
 - **`receipt close-csv LEDGER [--from N] [--to N] [--out FILE]`**: the closing as

@@ -76,6 +76,12 @@ EXPLANATIONS = {
                          "treat the package as altered; ask for a fresh copy"),
     "close_id_mismatch": ("the closing record was edited after it was signed or hashed",
                          "gama-l receipt close-verify CLOSE --ledger LEDGER"),
+    "diverged": ("the two ledgers share a prefix and then disagree: the first edited record is at "
+                 "`first_divergence`", "compare only_in_a / only_in_b in the same output"),
+    "only_in_a": ("records exist in the first ledger that the second does not have",
+                  "decide which copy is authoritative before merging them"),
+    "only_in_b": ("records exist in the second ledger that the first does not have",
+                  "a ledger that is only extended shows this with an empty only_in_a"),
     "total_mismatch": ("the closing's total is not what its receipts add up to",
                       "gama-l receipt close-verify CLOSE --ledger LEDGER"),
 }

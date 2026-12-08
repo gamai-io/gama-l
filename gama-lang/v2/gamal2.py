@@ -7303,6 +7303,10 @@ def receipt_main(argv=None) -> int:
     cd_.add_argument("--chain", default=None,
                      help="comma-separated ancestor files, root first; every hop must narrow")
     cd_.add_argument("--pubkey", default=None)
+    df = sub.add_parser("diff", help="compare two ledgers: shared prefix, first divergence, extras")
+    df.add_argument("a")
+    df.add_argument("b")
+    df.add_argument("--explain", action="store_true")
     cc = sub.add_parser("close-csv", help="the closing as a CSV table, one row per account")
     cc.add_argument("path")
     cc.add_argument("--from", dest="start", type=int, default=None)
@@ -7451,6 +7455,26 @@ def receipt_main(argv=None) -> int:
                 result["problems"] = result["problems"] + verdict["problems"]
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
+
+    if a.action == "diff":
+        for path in (a.a, a.b):
+            if not os.path.exists(path):
+                print("receipt diff: no such file: %s" % path, file=sys.stderr)
+                return 2
+        result = R.diff_files(a.a, a.b)
+        if getattr(a, "explain", False) and not result["identical"]:
+            import gama_explain
+            codes = []
+            if result["first_divergence"]:
+                codes.append("diverged")
+            if result["only_in_a_count"]:
+                codes.append("only_in_a")
+            if result["only_in_b_count"]:
+                codes.append("only_in_b")
+            for line in gama_explain.to_lines(codes):
+                print("  " + line)
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["identical"] else 1
 
     if a.action == "close-csv":
         import gama_close
