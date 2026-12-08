@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.30.0 — 2026-12-08
+
+- **`.github/actions/attest-run`**: a composite action that runs a command under `receipt run-wrap`,
+  writes the receipt ledger, verifies it, anchors it, uploads both as an artifact and prints the head
+  in the job summary. Outputs `head` and `exit`. The step exits with the command's own exit code
+  (read from the wrapper's JSON, not from the wrapper's own status), and a failed command still leaves
+  its receipt — a failed run is the one you most want a record of.
+- The action's shell block is executed in the test suite against a stand-in `gama-l` on `PATH`, so the
+  YAML is not just parsed: success, failure (exit 3 propagates) and signing are each run.
+- `docs/GITHUB_ACTION.md` says plainly what the artifact proves and what it does not.
+
+
 ## 3.29.0 — 2026-12-08
 
 - **Journal, ledger and period lock** (`gama_journal`): `receipt journal-post J ENTRY.json` appends a

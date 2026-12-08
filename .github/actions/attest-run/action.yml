@@ -1,0 +1,95 @@
+name: attest-run
+description: Run a command in CI and leave a signed receipt for what actually ran
+author: gamai-io
+
+inputs:
+  command:
+    description: Shell command to run under attestation
+    required: true
+  tool:
+    description: Name this call is recorded under
+    required: false
+    default: ci
+  ledger:
+    description: Where to write the receipt ledger
+    required: false
+    default: .gama/ci.jsonl
+  sign:
+    description: Generate and use an Ed25519 key when no key is configured
+    required: false
+    default: "false"
+  artifact-name:
+    description: Name of the uploaded artifact
+    required: false
+    default: gama-l-attestation
+
+outputs:
+  head:
+    description: sha256 of the last receipt in the ledger
+    value: ${{ steps.attest.outputs.head }}
+  exit:
+    description: Exit code of the command that ran
+    value: ${{ steps.attest.outputs.exit }}
+
+runs:
+  using: composite
+  steps:
+    - id: attest
+      shell: bash
+      env:
+        ATTEST_COMMAND: ${{ inputs.command }}
+        ATTEST_TOOL: ${{ inputs.tool }}
+        ATTEST_LEDGER: ${{ inputs.ledger }}
+        ATTEST_SIGN: ${{ inputs.sign }}
+      run: |
+        set -uo pipefail
+        python3 -m pip install --quiet "gama-l>=3.27"
+
+        ledger_dir=$(dirname "$ATTEST_LEDGER")
+        mkdir -p "$ledger_dir"
+
+        if [ "$ATTEST_SIGN" = "true" ] && [ -z "${GAMA_L_PROOF_KEY_FILE:-}" ]; then
+          gama-l receipt keygen "$ledger_dir/ci.key" >/dev/null
+          export GAMA_L_PROOF_KEY_FILE="$ledger_dir/ci.key"
+        fi
+
+        set +e
+        gama-l receipt run-wrap --tool "$ATTEST_TOOL" --ledger "$ATTEST_LEDGER" \
+          -- bash -c "$ATTEST_COMMAND" > wrap.json
+        wrapper_status=$?
+        set -e
+
+        # run-wrap reports the command's own exit code in its JSON; the wrapper's own code only says
+        # whether the receipt was written. The step must fail with the command's code, not with 1.
+        status=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("exit", 1))' wrap.json 2>/dev/null || echo "$wrapper_status")
+
+        gama-l receipt verify "$ATTEST_LEDGER" || true
+        gama-l receipt anchor "$ATTEST_LEDGER" --out "$ATTEST_LEDGER.anchor.json" >/dev/null || true
+
+        head=$(python3 -c 'import json,sys; rows=[l for l in open(sys.argv[1],encoding="utf-8").read().splitlines() if l.strip()]; print(json.loads(rows[-1])["sha256"] if rows else "GENESIS")' "$ATTEST_LEDGER")
+        echo "head=$head" >> "$GITHUB_OUTPUT"
+        echo "exit=$status" >> "$GITHUB_OUTPUT"
+
+        {
+          echo "### GAMA-L attestation"
+          echo ""
+          echo "| field | value |"
+          echo "|---|---|"
+          echo "| tool | \`$ATTEST_TOOL\` |"
+          echo "| exit | \`$status\` |"
+          echo "| head | \`$head\` |"
+          echo "| ledger | \`$ATTEST_LEDGER\` |"
+          echo ""
+          echo "Verify locally: \`gama-l receipt verify $ATTEST_LEDGER\`"
+        } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+        exit "$status"
+
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          ${{ inputs.ledger }}
+          ${{ inputs.ledger }}.anchor.json
+        if-no-files-found: warn

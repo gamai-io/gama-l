@@ -47,6 +47,9 @@ decision, executes once, and emits a receipt that anyone can check offline.
 - **failures that say what to do**: `receipt verify|audit|close-verify|doc-chain|close-pack-verify
   --explain` prints one line per failure — what was being checked, what failed, and the command that
   settles it — instead of a bare code
+- **a CI step that leaves a receipt**: `.github/actions/attest-run` runs a command and writes a
+  signed record of it (argument digest, exit code, output digest, duration), uploads the ledger as an
+  artifact and puts the head in the job summary; the step fails with the command's own exit code
 - **a journal, a ledger and a lock** (`gama_journal`): `receipt journal-post J ENTRY.json` appends a
   balanced, numbered, chained entry (debits must equal credits; one side per line);
   `receipt journal-balance J [--period 2026-12]` is the trial balance computed from it;
