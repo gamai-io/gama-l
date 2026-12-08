@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.18.0 — 2026-12-08
+
+- **`--period YYYY-MM`** on `receipt close` and `receipt close-csv`: the range is the receipts whose
+  `ts` falls in that month (UTC). The selected records must be consecutive; `close_period_not_contiguous`
+  refuses a month that would be closed around a hole, `close_no_timestamp` refuses a record that
+  cannot be placed at all, and `--period` together with `--from/--to` is an error rather than a guess.
+  The period is recorded in the closing (`"period": "2026-12"`).
+
+
 ## 3.17.0 — 2026-12-08
 
 - **`receipt diff A B [--explain]`**: compares two ledgers hash by hash and reports `common_prefix`,

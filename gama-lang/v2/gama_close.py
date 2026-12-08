@@ -100,8 +100,44 @@ def _accounts(records: list) -> dict:
             for account, slot in sorted(totals.items())}
 
 
+def period_range(records: list, period: str) -> tuple[int, int]:
+    """The contiguous 1-based range of records whose timestamp falls in `YYYY-MM` (UTC).
+
+    A period is a human way to name a range; it is not permission to sum a scattered set. If the
+    matching records are not consecutive, the period is refused rather than closed around a hole.
+    """
+    import datetime
+    try:
+        year, month = (int(part) for part in str(period).split("-", 1))
+        if not 1 <= month <= 12:
+            raise ValueError
+    except (ValueError, TypeError):
+        raise CloseError("close_bad_period", "period must look like 2026-12") from None
+    if month == 12:
+        stop = datetime.datetime(year + 1, 1, 1, tzinfo=datetime.timezone.utc)
+    else:
+        stop = datetime.datetime(year, month + 1, 1, tzinfo=datetime.timezone.utc)
+    begin = datetime.datetime(year, month, 1, tzinfo=datetime.timezone.utc)
+    picked = []
+    for index, record in enumerate(records, 1):
+        ts = record.get("ts")
+        if ts is None:
+            raise CloseError("close_no_timestamp",
+                             "record %d has no ts, so it cannot be placed in a period" % index)
+        at = datetime.datetime.fromtimestamp(float(ts), datetime.timezone.utc)
+        if begin <= at < stop:
+            picked.append(index)
+    if not picked:
+        raise CloseError("close_empty_period", "no receipts fall in %s" % period)
+    if picked != list(range(picked[0], picked[-1] + 1)):
+        raise CloseError("close_period_not_contiguous",
+                         "%s matches records %s..%s with a gap inside" %
+                         (period, picked[0], picked[-1]))
+    return picked[0], picked[-1]
+
+
 def build(ledger_path: str, start: int | None = None, end: int | None = None,
-          previous: dict | None = None) -> dict:
+          previous: dict | None = None, period: str | None = None) -> dict:
     """Recompute the chain and sum the receipts in [start, end] into a closing body."""
     records = R.load_records(ledger_path)
     if not records:
@@ -114,6 +150,10 @@ def build(ledger_path: str, start: int | None = None, end: int | None = None,
         if str(records[index].get("prev")) != str(records[index - 1].get("sha256")):
             raise CloseError("close_chain_broken", "record %d does not link to record %d"
                              % (index + 1, index))
+    if period:
+        if start is not None or end is not None:
+            raise CloseError("close_bad_period", "--period and --from/--to are different ranges")
+        start, end = period_range(records, period)
     low = int(start) if start is not None else 1
     high = int(end) if end is not None else len(records)
     if low < 1 or high > len(records) or low > high:
@@ -146,6 +186,7 @@ def build(ledger_path: str, start: int | None = None, end: int | None = None,
         "accounts_digest": gama_canon.digest(accounts, SCHEME + ".accounts"),
         "prev_close": prev_close,
         "total": str(sum((Decimal(item["total"]) for item in accounts.values()), Decimal(0))),
+        "period": period,
         "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
     }
     body["close_id"] = gama_canon.digest(body, SCHEME)

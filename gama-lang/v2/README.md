@@ -28,6 +28,9 @@ decision, executes once, and emits a receipt that anyone can check offline.
 - **two copies, compared**: `receipt diff A B` reports the shared prefix, the first divergence and
   the records present on only one side — an extended copy shares its whole history, a rewritten one
   parts at the edited record
+- **a month, not an index range**: `receipt close LEDGER --period 2026-12` selects the receipts whose
+  timestamp falls in that month (UTC) and refuses if they are not consecutive — a period may not be
+  closed around a hole
 - **a table for the accountant**: `receipt close-csv LEDGER` prints `account,currency,count,total`
   rows plus a `TOTAL` row when the period holds one currency, and omits the total when it does not —
   adding BAM to EUR is refused here as everywhere else

@@ -7312,6 +7312,7 @@ def receipt_main(argv=None) -> int:
     cc.add_argument("--from", dest="start", type=int, default=None)
     cc.add_argument("--to", dest="end", type=int, default=None)
     cc.add_argument("--out", default=None)
+    cc.add_argument("--period", default=None, help="one month, e.g. 2026-12")
     pk = sub.add_parser("close-pack", help="write a reviewer package (close + receipts + manifest)")
     pk.add_argument("path")
     pk.add_argument("--out", required=True)
@@ -7338,6 +7339,7 @@ def receipt_main(argv=None) -> int:
     cl.add_argument("--from", dest="start", type=int, default=None)
     cl.add_argument("--to", dest="end", type=int, default=None)
     cl.add_argument("--previous", default=None, help="the previous closing record (JSON)")
+    cl.add_argument("--period", default=None, help="close the receipts of one month, e.g. 2026-12")
     cl.add_argument("--key", default=None, help="sign the closing with this 32-byte seed")
     cl.add_argument("--out", default=None)
     cv = sub.add_parser("close-verify", help="recompute a closing from its ledger")
@@ -7482,7 +7484,7 @@ def receipt_main(argv=None) -> int:
             print("receipt close-csv: no such file: %s" % a.path, file=sys.stderr)
             return 2
         try:
-            text = gama_close.to_csv(gama_close.build(a.path, a.start, a.end))
+            text = gama_close.to_csv(gama_close.build(a.path, a.start, a.end, None, a.period))
         except gama_close.CloseError as exc:
             print("receipt close-csv: %s" % exc, file=sys.stderr)
             return 2
@@ -7572,7 +7574,7 @@ def receipt_main(argv=None) -> int:
                 previous = None
                 if a.previous:
                     previous = json.loads(pathlib.Path(a.previous).read_text(encoding="utf-8"))
-                body = gama_close.build(a.path, a.start, a.end, previous)
+                body = gama_close.build(a.path, a.start, a.end, previous, a.period)
                 if a.key:
                     raw = pathlib.Path(a.key).read_bytes()
                     seed = raw if len(raw) == 32 else bytes.fromhex(

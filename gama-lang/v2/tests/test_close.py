@@ -54,6 +54,29 @@ class ClosingTests(unittest.TestCase):
         self.assertEqual(body["total"], "401.00")
         self.assertEqual(body["count"], 3)
 
+    def test_a_period_selects_its_records(self):
+        import datetime
+        body = C.build(str(self.ledger), period=datetime.date.today().strftime("%Y-%m"))
+        self.assertEqual(body["count"], 3)
+        self.assertEqual(body["period"], datetime.date.today().strftime("%Y-%m"))
+        self.assertTrue(C.verify(body, str(self.ledger))["ok"])
+
+    def test_a_period_without_receipts_is_refused(self):
+        with self.assertRaises(C.CloseError) as caught:
+            C.build(str(self.ledger), period="1999-01")
+        self.assertEqual(caught.exception.code, "close_empty_period")
+
+    def test_a_malformed_period_is_refused(self):
+        for bad in ("2026-13", "2026", "december"):
+            with self.assertRaises(C.CloseError) as caught:
+                C.build(str(self.ledger), period=bad)
+            self.assertEqual(caught.exception.code, "close_bad_period")
+
+    def test_a_period_and_an_index_range_together_are_refused(self):
+        with self.assertRaises(C.CloseError) as caught:
+            C.build(str(self.ledger), 1, 2, None, "2026-12")
+        self.assertEqual(caught.exception.code, "close_bad_period")
+
     def test_the_csv_has_one_row_per_account_and_a_total(self):
         text = C.to_csv(C.build(str(self.ledger)))
         lines = text.strip().splitlines()
