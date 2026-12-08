@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.32.0 — 2026-12-08
+
+- **Streebog (`gama_gost.streebog256`)**: GOST R 34.11-2012, 256-bit digest. The Pi substitution, Tau
+  permutation, A matrix and twelve C constants are transcribed from RFC 6986 sections 6.2–6.5, and the
+  test is the RFC's own informative example (section 10.1) — `M1` hashes to
+  `00557be5e584fd52a449b16b0251d05d27f94ab76cbaa6da890b59d8ef1e159d`. The first run matched, which is
+  the only reason this is in the changelog at all.
+- This is the hash half of `sig_alg: gost-2012-256`. The signature half (curve
+  `id-tc26-gost-3410-12-256`, RFC 7091 verification) is **not** implemented, and nothing in the receipt
+  format accepts that name yet.
+
+
 ## 3.31.0 — 2026-12-08
 
 - **`POST /merge`** on `gama-l serve`: `{ledger, b, out, proof?}` merges two copies over HTTP using the
