@@ -19,7 +19,7 @@ Two products, black and white:
 | Product | What it is | Where |
 |---|---|---|
 | **GAMA-L** | AI-first dataflow programming language (v0.1) | `gama-lang/` |
-| **GAMA-OS** | Own OS product line on top of a Linux kernel | `gama-os/` |
+| **GAMA-OS** | removed 2026-12-08: it was a kiosk installer, never an OS (git history keeps it) | — |
 
 ---
 

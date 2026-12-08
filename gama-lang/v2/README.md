@@ -129,7 +129,6 @@ decision, executes once, and emits a receipt that anyone can check offline.
   `E_RUNTIME` / `E_CONTRACT`, line and column), with `--all-errors` reporting one failure per
   top-level statement instead of stopping at the first. `AGENTS.md` is the authoring guide; `skills/gama-l/SKILL.md` is the
   same for a skill-aware client
-- `gama-os/` in this repository is an experiment (a 93-line provisioner), not an operating system
 - an optional agent layer (2.1): `ask_json` / `infer` with declared shapes, `spawn` / `await` under a
   shared `budget`, `grant` / `revoke` capability tokens, `tool` declarations, and an `agent` loop
   whose tool calls pass a decision gate before they run. The gate needs `gama-decision`; without it

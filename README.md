@@ -9,9 +9,9 @@ too — the same file runs in CI and in a terminal — but the agent is the firs
 `gama-l schema`, `gama-l new --schema` and `gama-l check --json-errors`, and the language keeps the
 evidence for what its program did.
 It is an interpreter (Python 3.10+, Apache-2.0), not a compiler; a **core subset** of `SPEC_2.0.md`,
-with the gaps listed in [`CONFORMANCE.md`](gama-lang/v2/CONFORMANCE.md). Receipts are a hash chain plus an
-optional HMAC — not public-key signatures, not a proof of correctness. `gama-os/` is an experiment
-(a 93-line provisioner), not an operating system.
+with the gaps listed in [`CONFORMANCE.md`](gama-lang/v2/CONFORMANCE.md). Receipts are a hash chain,
+signed with Ed25519 when a key is configured (HMAC for older ledgers) — they prove the bytes were not
+altered, not that the arithmetic was right.
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate   # Ubuntu/Debian refuse a system-wide pip (PEP 668)
@@ -106,7 +106,6 @@ and called the kiosk installer an "OS product line"; both claims were wrong and 
 
 ```
 gama-lang/    GAMA-L: v2/ implemented 2.0 core; v0.1 transpiler is reference only
-gama-os/      an experiment: a kiosk installer script (not an OS, not part of the gama-l product)
 REPORT_*.md   THE "what is where" REPORT (start here!)
 ```
 
@@ -115,7 +114,6 @@ REPORT_*.md   THE "what is where" REPORT (start here!)
 2. `gama-lang/gamal.py` — transpiler (GAMA-L → Python).
 3. `gama-lang/v2/gamal2.py` — executable 2.0 core (parser + type/effect checker + interpreter).
 4. `gama-lang/v2/examples/invoice.gm` — SQL → pipe → `prove` → `verify` demo.
-4. `gama-os/builder/gama-os.sh` — the experiment's install script, kept for reference only.
 
 > Licensed under Apache-2.0. © 2026 gamAI.
 

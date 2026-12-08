@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.30.3 — 2026-12-08
+
+- **Removed `gama-os/`.** Both sisters' review said the same thing: a 36 KB kiosk installer described
+  as an "OS product line" costs credibility and adds nothing to the product. It stays in git history;
+  the README, `REVIEW.md`, `AGENTS.md` and the "what is where" report no longer mention it.
+- The README no longer says receipts are "HMAC, not public-key signatures": they have been Ed25519
+  since 3.0.0, with HMAC kept for older ledgers. Three places said otherwise.
+
+
 ## 3.30.2 — 2026-12-08
 
 - `attest-run` gains a `gate` input (`required` by default, `off` to proceed without the decision

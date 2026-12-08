@@ -97,7 +97,6 @@ running the shipped examples instead:
 - **Not a proof of correctness.** A receipt says "this value was recorded and the chain is intact".
   It does not say the value is right, or that the code that produced it was honest. The
   observer problem is unsolved and stated as such.
-- **Not an operating system.** `gama-os/` is a 93-line provisioner for an already-installed Linux;
   the repository says "experiment" in its README and the roadmap says "not a bootable image".
 - **Not production ERP.** It reads SQL (SELECT/WITH only unless `GAMA_L_ALLOW_WRITE=1`), references
   the ERP, and does not replace it. The example is a fixture, not a live connection.

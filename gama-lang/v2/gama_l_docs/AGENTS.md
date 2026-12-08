@@ -11,7 +11,6 @@ output is quoted); anything unchecked says **nije provjereno**.
 4. Line-oriented syntax: no semicolons, `{ }` blocks, `match` arms are `pattern { ... }`.
 5. Optional agent layer: `infer`, `ask_json`, `spawn`/`await`, `budget`, `grant`, `tool`, `agent`.
    Not a compiler, not a general runtime, not a public-key signature, not proof that values are
-   true; `gama-os/` is a 93-line experiment, not an OS.
 
 ## 2. Syntax an agent needs
 
