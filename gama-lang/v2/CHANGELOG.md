@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.22.0 — 2026-12-08
+
+- **`receipt close-cover DIR`**: a directory of `close*.json` files is accepted as well as an explicit
+  list, so the coverage check fits a cron job that drops one closing per month.
+- `sister run --merge [--merge-with SISTER]` (tooling): a fan-out now also writes `merged.md`, and
+  with `--merge-with claude` asks that sister to synthesise one answer from the others, keeping every
+  supported claim and marking disagreements.
+
+
 ## 3.21.0 — 2026-12-08
 
 - **SM3 (`gama_sm2.sm3`)** — the GB/T 32905 digest, checked against the two standard vectors

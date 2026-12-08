@@ -35,7 +35,7 @@ decision, executes once, and emits a receipt that anyone can check offline.
 - **two copies, compared**: `receipt diff A B` reports the shared prefix, the first divergence and
   the records present on only one side — an extended copy shares its whole history, a rewritten one
   parts at the edited record
-- **coverage, not just totals**: `receipt close-cover a.json b.json` sorts a set of closings and
+- **coverage, not just totals**: `receipt close-cover DIR` (or a list of files) sorts a set of closings and
   reports the gaps (`{"after": 1, "before": 3, "missing": 1}`), the overlaps, and a broken
   `prev_close` chain — three tidy months with April missing is a finding, not a detail
 - **a month, not an index range**: `receipt close LEDGER --period 2026-12` selects the receipts whose

@@ -7558,8 +7558,18 @@ def receipt_main(argv=None) -> int:
 
     if a.action == "close-cover":
         import gama_close
+        paths = []
+        for item in a.files:
+            if os.path.isdir(item):
+                paths.extend(sorted(str(candidate) for candidate in
+                                    pathlib.Path(item).glob("close*.json")))
+            else:
+                paths.append(item)
+        if not paths:
+            print("receipt close-cover: no closings found", file=sys.stderr)
+            return 2
         closings = []
-        for path in a.files:
+        for path in paths:
             try:
                 closings.append(json.loads(pathlib.Path(path).read_text(encoding="utf-8")))
             except (OSError, ValueError) as exc:

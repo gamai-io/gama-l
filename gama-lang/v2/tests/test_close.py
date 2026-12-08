@@ -54,6 +54,19 @@ class ClosingTests(unittest.TestCase):
         self.assertEqual(body["total"], "401.00")
         self.assertEqual(body["count"], 3)
 
+    def test_cover_accepts_a_directory_of_closings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            first = C.build(str(self.ledger), 1, 1)
+            second = C.build(str(self.ledger), 2, 3, first)
+            for name, body in (("close-1.json", first), ("close-2.json", second)):
+                (out / name).write_text(json.dumps(body))
+            env = dict(os.environ, PYTHONPATH=str(ROOT))
+            done = subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "receipt",
+                                   "close-cover", str(out)], env=env, capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            self.assertEqual(json.loads(done.stdout)["covered_records"], 3)
+
     def test_cover_reports_a_gap_between_two_closings(self):
         first = C.build(str(self.ledger), 1, 1)
         third = C.build(str(self.ledger), 3, 3)
