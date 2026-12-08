@@ -18,6 +18,10 @@ inputs:
     description: Generate and use an Ed25519 key when no key is configured
     required: false
     default: "false"
+  gate:
+    description: required (default) fails when the decision gate is unavailable; off records "gate disabled"
+    required: false
+    default: required
   artifact-name:
     description: Name of the uploaded artifact
     required: false
@@ -41,9 +45,15 @@ runs:
         ATTEST_TOOL: ${{ inputs.tool }}
         ATTEST_LEDGER: ${{ inputs.ledger }}
         ATTEST_SIGN: ${{ inputs.sign }}
+        ATTEST_GATE: ${{ inputs.gate }}
       run: |
         set -uo pipefail
         python3 -m pip install --quiet "gama-l>=3.27"
+
+        if [ "${ATTEST_GATE:-required}" = "off" ]; then
+          export GAMA_L_WRAP_GATE=0
+          echo "decision gate disabled for this step; the receipt records that"
+        fi
 
         ledger_dir=$(dirname "$ATTEST_LEDGER")
         mkdir -p "$ledger_dir"

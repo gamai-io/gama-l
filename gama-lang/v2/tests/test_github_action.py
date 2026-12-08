@@ -37,15 +37,17 @@ class AttestRunTests(unittest.TestCase):
         return self.action["runs"]["steps"][0]["run"].replace(
             'python3 -m pip install --quiet "gama-l>=3.27"', "true")
 
-    def _run(self, command, tool="ci", sign="false"):
+    def _run(self, command, tool="ci", sign="false", gate="off"):
         out = self.dir / "github_output"
         summary = self.dir / "summary.md"
         out.write_text("")
         summary.write_text("")
         ledger = self.dir / ".gama" / "ci.jsonl"
         env = dict(os.environ, ATTEST_COMMAND=command, ATTEST_TOOL=tool, ATTEST_LEDGER=str(ledger),
-                   ATTEST_SIGN=sign, GITHUB_OUTPUT=str(out), GITHUB_STEP_SUMMARY=str(summary),
-                   GAMA_L_WRAP_GATE="0", PATH="%s:%s" % (self.bin, os.environ["PATH"]))
+                   ATTEST_SIGN=sign, ATTEST_GATE=gate, GITHUB_OUTPUT=str(out),
+                   GITHUB_STEP_SUMMARY=str(summary),
+                   PATH="%s:%s" % (self.bin, os.environ["PATH"]))
+        env.pop("GAMA_L_WRAP_GATE", None)
         env.pop("GAMA_L_PROOF_KEY_FILE", None)
         done = subprocess.run(["bash", "-c", self._block()], cwd=str(self.dir), env=env,
                               capture_output=True, text=True, timeout=180)

@@ -59,6 +59,9 @@ jobs:
           tool: money-tests
           ledger: .gama/ci.jsonl
           sign: "true"
+          # The decision gate needs gama-decision-os and a policy this runner does not install; it
+          # has its own tests (tests/test_allowance_receipt.py). Off here, and the receipt says so.
+          gate: off
       - name: Show the receipt that step produced
         env:
           HEAD: ${{ steps.attest.outputs.head }}

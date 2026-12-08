@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.30.2 — 2026-12-08
+
+- `attest-run` gains a `gate` input (`required` by default, `off` to proceed without the decision
+  gate). The dogfood job in `ci.yml` sets `gate: off` because the runner has no `gama-decision-os`
+  install; the receipt then contains `decision: allow` with the reason `gate disabled`, so the choice
+  is visible in the artefact rather than assumed. The first dogfood run failed with
+  `FileNotFoundError: '.gama/ci.jsonl'` — that is what a missing gate looks like from the outside.
+
+
 ## 3.30.1 — 2026-12-08
 
 - **Dogfood:** `ci.yml` gains an `attest` job that runs one test file through
