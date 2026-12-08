@@ -25,6 +25,10 @@ decision, executes once, and emits a receipt that anyone can check offline.
   distinct keys), and `receipt qr` emits a 272-character TLV blob (head, count, key id, signature)
   that a scanner checks offline. Without `--pubkey` the scan checks only the shape and says so
   (`signature_checked: false`); with it, the signature and the signer are checked. `canon` / `doc_digest` give the named canonical form `gama-l.jcs1`
+- **a package a reviewer can carry**: `receipt close-pack LEDGER --out DIR --key K` writes
+  `close.json`, the exact `receipts.jsonl` it sums, and a `manifest.json` of their sha256 and sizes;
+  `receipt close-pack-verify DIR` recomputes the closing from the receipts alone and names any file
+  that changed (`file_changed: receipts.jsonl`) — no access to the original ledger needed
 - **a head you can publish somewhere else**: `receipt publish LEDGER --to URL --key K` prints exactly
   what would leave the machine (`head`, `count`, `at`, `key_id`, Ed25519 signature) and sends nothing
   without `--yes`; `receipt witness-check WITNESS --ledger L` then catches a shortened ledger

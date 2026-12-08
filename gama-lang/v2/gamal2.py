@@ -7301,6 +7301,16 @@ def receipt_main(argv=None) -> int:
     cd_.add_argument("--chain", default=None,
                      help="comma-separated ancestor files, root first; every hop must narrow")
     cd_.add_argument("--pubkey", default=None)
+    pk = sub.add_parser("close-pack", help="write a reviewer package (close + receipts + manifest)")
+    pk.add_argument("path")
+    pk.add_argument("--out", required=True)
+    pk.add_argument("--from", dest="start", type=int, default=None)
+    pk.add_argument("--to", dest="end", type=int, default=None)
+    pk.add_argument("--key", default=None)
+    pk.add_argument("--witness", default=None, help="a stored witness answer to include")
+    pkv = sub.add_parser("close-pack-verify", help="check a reviewer package offline")
+    pkv.add_argument("path")
+    pkv.add_argument("--pubkey", default=None)
     pu = sub.add_parser("publish", help="publish the ledger head to a witness (dry run unless --yes)")
     pu.add_argument("path")
     pu.add_argument("--to", required=True, help="witness URL")
@@ -7428,6 +7438,34 @@ def receipt_main(argv=None) -> int:
             result["ok"] = result["ok"] and verdict["ok"]
             if not verdict["ok"]:
                 result["problems"] = result["problems"] + verdict["problems"]
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["ok"] else 1
+
+    if a.action in ("close-pack", "close-pack-verify"):
+        import gama_pack
+        if a.action == "close-pack":
+            if not os.path.exists(a.path):
+                print("receipt close-pack: no such file: %s" % a.path, file=sys.stderr)
+                return 2
+            seed = None
+            if a.key:
+                raw = pathlib.Path(a.key).read_bytes()
+                seed = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
+            witness = None
+            if a.witness:
+                witness = json.loads(pathlib.Path(a.witness).read_text(encoding="utf-8"))
+            try:
+                manifest = gama_pack.build(a.path, a.out, seed, a.start, a.end, witness)
+            except gama_close.CloseError as exc:
+                print("receipt close-pack: %s" % exc, file=sys.stderr)
+                return 2
+            print(json.dumps(manifest, ensure_ascii=False))
+            return 0
+        key = None
+        if a.pubkey:
+            raw = pathlib.Path(a.pubkey).read_bytes()
+            key = raw if len(raw) == 32 else bytes.fromhex(raw.decode("utf-8", "ignore").strip())
+        result = gama_pack.verify(a.path, key)
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
 

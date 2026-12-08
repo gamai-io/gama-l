@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.14.0 — 2026-12-08
+
+- **`receipt close-pack LEDGER --out DIR [--key SEED] [--witness FILE]`**: a reviewer package —
+  `close.json` (signed when a key is given), `receipts.jsonl` (exactly the receipts the closing
+  sums), `manifest.json` (sha256 and byte size of each file, plus the `close_id`) and optionally
+  `witness.json`.
+- **`receipt close-pack-verify DIR [--pubkey FILE]`**: checks each file against the manifest,
+  recomputes the closing from `receipts.jsonl` alone (`head`, `count`, `records_digest`,
+  `accounts_digest`, `total`, `first_prev`), verifies the closing digest and signature, and checks an
+  included witness. Works on a package that was moved: the test renames the directory before
+  verifying. `close_id` is deliberately not recomputed — it covers the original timestamp, and a
+  verifier that pretends to reproduce it is lying about what it checked.
+
+
 ## 3.13.0 — 2026-12-08
 
 - **`receipt doc-qr DOC --key SEED` / `receipt doc-scan PAYLOAD [--pubkey FILE]`**: one fiscal
