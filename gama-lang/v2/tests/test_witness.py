@@ -111,5 +111,38 @@ class WitnessTests(unittest.TestCase):
             W.publish("http://127.0.0.1:9/w", body, yes=True, timeout=3)
 
 
+class WitnessCliTests(unittest.TestCase):
+    def _cli(self, args, directory):
+        env = dict(os.environ, PYTHONPATH=str(ROOT))
+        return subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "receipt"] + args,
+                              cwd=str(directory), env=env, capture_output=True, text=True,
+                              timeout=120)
+
+    def test_dry_run_then_witness_check_reports_a_shortened_ledger(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            ledger = d / "l.jsonl"
+            (d / "p.gm").write_text(PROGRAM)
+            subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "run", "p.gm"], cwd=str(d),
+                           env=dict(os.environ, PYTHONPATH=str(ROOT), GAMA_L_PROOF_LEDGER=str(ledger)),
+                           check=True, capture_output=True)
+            self._cli(["keygen", "k.key"], d)
+            dry = self._cli(["publish", str(ledger), "--to", "http://127.0.0.1:9/w",
+                             "--key", "k.key"], d)
+            self.assertEqual(dry.returncode, 0, dry.stderr)
+            body = json.loads(dry.stdout)
+            self.assertFalse(body["sent"])
+            witness = dict(body["would_send"], sig_alg="ed25519")
+            (d / "w.json").write_text(json.dumps(witness))
+            good = self._cli(["witness-check", str(d / "w.json"), "--ledger", str(ledger),
+                              "--pubkey", "k.key.pub"], d)
+            self.assertEqual(good.returncode, 0, good.stdout)
+            lines = ledger.read_text().splitlines()
+            ledger.write_text(lines[0] + "\n")
+            short = self._cli(["witness-check", str(d / "w.json"), "--ledger", str(ledger)], d)
+            self.assertEqual(short.returncode, 1)
+            self.assertIn("head_mismatch", short.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

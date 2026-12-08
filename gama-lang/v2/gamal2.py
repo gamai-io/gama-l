@@ -7454,7 +7454,9 @@ def receipt_main(argv=None) -> int:
             print("receipt %s: not JSON: %s" % (a.action, exc), file=sys.stderr)
             return 2
         print(json.dumps(result, ensure_ascii=False))
-        return 0 if result.get("ok") or not a.yes else 1
+        if a.action == "publish":
+            return 0 if (result.get("ok") or not a.yes) else 1
+        return 0 if result["ok"] else 1
 
     if a.action in ("close", "close-verify"):
         import gama_close

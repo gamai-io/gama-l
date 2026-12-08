@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.12.1 — 2026-12-08
+
+- Fix: `receipt witness-check` read an argument that only `receipt publish` has (`--yes`) and crashed
+  with `AttributeError` when the ledger did not match. It now returns exit code 1 on a mismatch and 0
+  on a match, and a CLI test covers the shortened-ledger path that the unit tests had missed.
+
+
 ## 3.12.0 — 2026-12-08
 
 - **`receipt publish LEDGER --to URL --key SEED [--yes]`**: builds the witness payload (`scheme`,
