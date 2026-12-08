@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.20.1 — 2026-12-08
+
+- **`receipt merge` refuses a copy whose records do not hash to themselves** (`merge_hash_mismatch`
+  with the side and index). Before, an edited record whose stored `sha256` had been left alone looked
+  identical to its twin, and the merge carried the bad record forward — found by trying the refusal
+  case against the installed wheel rather than the source tree.
+
+
 ## 3.20.0 — 2026-12-08
 
 - **`receipt merge A B --out C [--proof P] [--key SEED]`**: merges two copies when one is an extension

@@ -476,6 +476,14 @@ def merge_files(path_a: str, path_b: str, out_path: str, seed: bytes | None = No
     """
     a = load_records(path_a)
     b = load_records(path_b)
+    # A record whose stored hash no longer matches its own content cannot be merged on trust: two
+    # copies of it would agree with each other and disagree with the arithmetic.
+    for name, records in (("a", a), ("b", b)):
+        for index, record in enumerate(records, 1):
+            if record_hash(record) != record.get("sha256"):
+                return {"ok": False, "error": "merge_hash_mismatch", "side": name,
+                        "index": index,
+                        "note": "fix or discard this copy; a merge would carry a bad record forward"}
     common = 0
     for left, right in zip(a, b):
         if str(left.get("sha256")) != str(right.get("sha256")):

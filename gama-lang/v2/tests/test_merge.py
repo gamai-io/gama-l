@@ -68,6 +68,18 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(result["first_divergence"], 2)
         self.assertFalse(out.exists())
 
+    def test_a_record_that_no_longer_hashes_to_itself_is_refused(self):
+        lines = self.a.read_text().splitlines()
+        record = json.loads(lines[0])
+        record["value"] = {"x": 7}          # content edited, stored sha256 left alone
+        lines[0] = json.dumps(record)
+        self.a.write_text("\n".join(lines) + "\n")
+        result = R.merge_files(str(self.a), str(self.b), str(self.dir / "m.jsonl"))
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "merge_hash_mismatch")
+        self.assertEqual(result["index"], 1)
+        self.assertFalse((self.dir / "m.jsonl").exists())
+
     def test_a_signed_proof_verifies_and_a_wrong_key_is_reported(self):
         seed = os.urandom(32)
         out = self.dir / "m.jsonl"
