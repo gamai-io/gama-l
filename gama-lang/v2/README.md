@@ -19,6 +19,10 @@ decision, executes once, and emits a receipt that anyone can check offline.
   `prove` is signed with Ed25519 over the same bytes the hash covers; `receipt verify` checks it and
   `GAMA_L_PROOF_PUBKEY` pins the signer. Without a key the ledger stays HMAC or unsigned, exactly as
   before
+- **a second signature scheme**: `receipt sigalg verify --alg sm2-sm3 --pubkey KEY --sig SIG --msg M`
+  verifies SM2 over SM3 (GB/T 32918, GM/T 0003) in plain Python, including the standard user id and
+  SPKI/PEM keys — checked against signatures made by OpenSSL, not by us. `receipt sigalg list` names
+  the schemes. Verification only: this never signs, and receipts themselves still use Ed25519
 - **a ledger you can audit as a book**: `receipt anchor` writes `{head, count, at}`, `receipt audit
   --anchor` reports `head_changed` / `truncated` when a ledger is shortened, `receipt cosign --role
   approver` adds a second signature over the same hash (`verify --require-signers N` demands N

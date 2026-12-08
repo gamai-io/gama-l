@@ -7303,6 +7303,13 @@ def receipt_main(argv=None) -> int:
     cd_.add_argument("--chain", default=None,
                      help="comma-separated ancestor files, root first; every hop must narrow")
     cd_.add_argument("--pubkey", default=None)
+    sa = sub.add_parser("sigalg", help="list or use a signature scheme (ed25519, sm2-sm3)")
+    sa.add_argument("op", choices=["list", "verify"])
+    sa.add_argument("--alg", default=None)
+    sa.add_argument("--pubkey", default=None, help="SPKI/PEM or raw public key file")
+    sa.add_argument("--sig", default=None)
+    sa.add_argument("--msg", default=None)
+    sa.add_argument("--user-id", default=None, help="SM2 user id (default 1234567812345678)")
     mg = sub.add_parser("merge", help="merge two copies when one extends the other; refuse if diverged")
     mg.add_argument("a")
     mg.add_argument("b")
@@ -7470,6 +7477,32 @@ def receipt_main(argv=None) -> int:
                 result["problems"] = result["problems"] + verdict["problems"]
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
+
+    if a.action == "sigalg":
+        import gama_sigalg
+        if a.op == "list":
+            print(json.dumps(gama_sigalg.ALGORITHMS, ensure_ascii=False, indent=1))
+            return 0
+        missing = [name for name in ("alg", "pubkey", "sig", "msg") if not getattr(a, name)]
+        if missing:
+            print("receipt sigalg verify: missing --%s" % ", --".join(missing), file=sys.stderr)
+            return 2
+        try:
+            public = pathlib.Path(a.pubkey).read_bytes()
+            signature = pathlib.Path(a.sig).read_bytes()
+            message = pathlib.Path(a.msg).read_bytes()
+            user_id = a.user_id.encode() if a.user_id is not None else None
+            ok = gama_sigalg.verify_der(a.alg, public, signature, message, user_id)
+        except gama_sigalg.SigAlgError as exc:
+            print("receipt sigalg: %s" % exc, file=sys.stderr)
+            return 2
+        except OSError as exc:
+            print("receipt sigalg: %s" % exc, file=sys.stderr)
+            return 2
+        print(json.dumps({"ok": ok, "alg": a.alg,
+                          "msg_bytes": len(message), "sig_bytes": len(signature)},
+                         ensure_ascii=False))
+        return 0 if ok else 1
 
     if a.action in ("merge", "merge-verify"):
         if a.action == "merge":

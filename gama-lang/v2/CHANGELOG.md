@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.21.0 — 2026-12-08
+
+- **SM3 (`gama_sm2.sm3`)** — the GB/T 32905 digest, checked against the two standard vectors
+  (`"abc"` and the empty string) and against block-boundary lengths.
+- **SM2 verification (`gama_sm2.verify`)** — GB/T 32918 / GM/T 0003, default user id
+  `1234567812345678`, accepting a raw `04||X||Y` point or an SPKI ending in one, and a DER
+  `SEQUENCE{r,s}` or raw `r||s`. Tested against signatures produced by OpenSSL 3.0 with and without
+  an explicit `distid`, so the test is not our implementation agreeing with itself.
+- **`gama-l receipt sigalg list|verify`** — a registry (`gama_sigalg`) with `ed25519` and `sm2-sm3`,
+  so a document that names a scheme either has an implementation here or is refused with
+  `unknown sig_alg`.
+- **Verification only.** No key handling and no signing: receipts still sign with Ed25519, and SM2 is
+  for checking signatures made elsewhere (fiscal and government documents).
+
+
 ## 3.20.1 — 2026-12-08
 
 - **`receipt merge` refuses a copy whose records do not hash to themselves** (`merge_hash_mismatch`
