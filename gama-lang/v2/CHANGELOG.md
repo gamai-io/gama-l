@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.33.2 — 2026-12-11
+
+- **PyPI summary no longer says "GAMA-L 2.0"** — it was the first line a stranger read, and it was two
+  major versions behind. It now describes what the package does.
+- **README example pointed at `https://example.com/lib.git`** (a 404); it now points at a real-shaped
+  placeholder.
+- **Prior art cited**: Kadyrbek & Mansurova, *Proof carrying agent actions enable verifiable licensing of
+  language model tool use*, Scientific Reports 2026, doi:10.1038/s41598-026-74900-x. Published before our
+  first DOI and not citing us; a reader will find it first, so the README says how we differ.
+
+
 ## 3.33.1 — 2026-12-11
 
 - **Fix: `receipt bundle` crashed with `UnboundLocalError`** when the ledger had no money receipts —

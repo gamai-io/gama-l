@@ -153,6 +153,15 @@ gama-l doctor              # 8 checks: parser, checker, examples, ledger, sql, p
 
 
 
+## Prior art, cited
+
+The thesis "an agent's action should carry a proof" is not ours alone. Kadyrbek and Mansurova published
+*Proof carrying agent actions enable verifiable licensing of language model tool use* (Scientific Reports,
+2026, doi:10.1038/s41598-026-74900-x) before our first DOI; it describes a licensing scheme over tool use.
+GAMA-L differs in what it is: a language whose own execution emits the receipt, with the closing, journal
+and period lock as first-class operations, rather than a licensing layer applied to someone else's calls.
+We cite it because a reader will find it first, and because "we did not know" is not a defensible claim.
+
 ## Run
 
 ```bash
@@ -209,7 +218,7 @@ python3 gamal2.py pkg add registry.json math 0.1.0
 ```toml
 [dependencies]
 math = { path = "math" }
-lib = { git = "https://example.com/lib.git", rev = "v1.2.0" }
+lib = { git = "https://github.com/your-org/your-lib.git", rev = "v1.2.0" }
 ```
 
 Path dependencies must stay inside the project root; symlinks are rejected.

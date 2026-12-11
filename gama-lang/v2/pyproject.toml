@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gama-l"
-version = "3.33.1"
-description = "GAMA-L 2.0 core language: parser, type/effect checker, interpreter and LSP."
+version = "3.33.2"
+description = "A small typed language for auditable actions: Ed25519 receipts, closing records, journal with period lock, one-file reviewer bundles, SM2/SM3 and GOST verification."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
