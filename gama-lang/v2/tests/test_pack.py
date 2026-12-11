@@ -175,6 +175,23 @@ class PackCliTests(unittest.TestCase):
             self.assertEqual(checked.returncode, 0, checked.stdout)
             self.assertTrue(json.loads(checked.stdout)["ok"])
 
+    def test_bundle_without_money_receipts_reports_a_clean_error(self):
+        # Regression: this path used to raise UnboundLocalError (gama_close was imported in a
+        # different branch) instead of refusing with a reason.
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            ledger = d / "l.jsonl"
+            (d / "p.gm").write_text("prove note = { text: \"no money here\" }\n")
+            env = dict(os.environ, PYTHONPATH=str(ROOT), GAMA_L_PROOF_LEDGER=str(ledger))
+            subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "run", "p.gm"], cwd=str(d),
+                           env=env, check=True, capture_output=True)
+            done = subprocess.run([sys.executable, str(ROOT / "gamal2.py"), "receipt", "bundle",
+                                   str(ledger), "--out", str(d / "x.gamab")],
+                                  env=env, capture_output=True, text=True)
+            self.assertEqual(done.returncode, 2)
+            self.assertIn("close_not_amount", done.stderr)
+            self.assertNotIn("Traceback", done.stderr)
+
     def test_bundle_then_verify_bundle_reports_a_bad_signature(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)

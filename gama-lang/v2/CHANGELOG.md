@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.33.1 — 2026-12-11
+
+- **Fix: `receipt bundle` crashed with `UnboundLocalError`** when the ledger had no money receipts —
+  `gama_close` was imported in a different branch, so the exception handler referenced a name that was
+  never bound. It now refuses with `close_not_amount: receipt … has no amount/currency`. Found by
+  running the demo against the installed 3.33.0, not by reading the code.
+
+
 ## 3.33.0 — 2026-12-09
 
 - **GOST R 34.10-2012 verification** (`gama_gost.verify`, `verify_e`), over the curve and parameters

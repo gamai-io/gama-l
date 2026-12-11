@@ -7810,6 +7810,7 @@ def receipt_main(argv=None) -> int:
         return 0
 
     if a.action in ("bundle", "verify-bundle"):
+        import gama_close
         import gama_pack
         if a.action == "bundle":
             if not os.path.exists(a.path):
