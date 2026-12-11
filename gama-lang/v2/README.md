@@ -153,6 +153,15 @@ gama-l doctor              # 8 checks: parser, checker, examples, ledger, sql, p
 
 
 
+## Independently listed
+
+Third parties have indexed this work without being asked: NodeKya grades `gama-decision-os` **A**
+(100/100 capability scan), Glama lists `gama-fastpath` as an MCP server, and
+`opensiro/vsm-harness-index` records `gamai-trust-layer-rush` as included. None of them runs the code;
+they read metadata, which is why the version on those pages can lag. The strongest signal we have is not a
+listing: another project (`herman-prod/aarm#22`) runs our `gamai.receipt/1` shape and asks for offline
+verification.
+
 ## Prior art, cited
 
 The thesis "an agent's action should carry a proof" is not ours alone. Kadyrbek and Mansurova published

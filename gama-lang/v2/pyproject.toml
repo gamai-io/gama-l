@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gama-l"
-version = "3.33.2"
+version = "3.33.3"
 description = "A small typed language for auditable actions: Ed25519 receipts, closing records, journal with period lock, one-file reviewer bundles, SM2/SM3 and GOST verification."
 readme = "README.md"
 requires-python = ">=3.10"

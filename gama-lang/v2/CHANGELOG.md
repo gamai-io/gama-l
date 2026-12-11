@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.33.3 — 2026-12-12
+
+- README gains "Independently listed": NodeKya (grade A, 100/100), Glama (`gama-fastpath`), and
+  `opensiro/vsm-harness-index` (`gamai-trust-layer-rush`, included), with the honest note that none of
+  them runs the code and their versions lag (NodeKya still says 1.13.0 while PyPI is 3.3.0).
+
+
 ## 3.33.2 — 2026-12-11
 
 - **PyPI summary no longer says "GAMA-L 2.0"** — it was the first line a stranger read, and it was two
