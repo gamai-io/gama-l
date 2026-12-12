@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.34.2 — 2026-12-12
+
+- Republished through the release workflow instead of `twine`, so the wheel carries **PEP 740
+  provenance** again. 3.33.1 through 3.34.1 were uploaded by token from this machine and show
+  `provenance 404` on PyPI; the code is identical, the attestation is not. The other packages
+  (`gama-decision-os`, `gama-mandate`, `proofgate-runtime`, `sigil-profile`, `gama-agent`) were always
+  published by CI and keep provenance 200.
+
+
 ## 3.34.1 — 2026-12-12
 
 - "Prior art, cited" now names the two works that precede us: arXiv:2606.04104 (Wang, 2026, 20 citations)
