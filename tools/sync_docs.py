@@ -14,6 +14,7 @@ PAIRS = {
     "REVIEW.md": "REVIEW.md",
     "SPEC_AGENT.md": "SPEC_AGENT.md",
     "docs/verify.html": "verify.html",
+    "docs/RELEASE.md": "RELEASE.md",
 }
 
 

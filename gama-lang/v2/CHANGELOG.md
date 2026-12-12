@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.34.3 — 2026-12-12
+
+- **`docs/RELEASE.md`**: the rule we learned the hard way — publish through the tag, never with `twine`;
+  a token upload carries no PEP 740 provenance and PyPI files are immutable, so the gap stays. Includes the
+  two-command check, and what to do when the publish job says the file already exists.
+
+
 ## 3.34.2 — 2026-12-12
 
 - Republished through the release workflow instead of `twine`, so the wheel carries **PEP 740

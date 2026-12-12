@@ -153,6 +153,11 @@ gama-l doctor              # 8 checks: parser, checker, examples, ledger, sql, p
 
 
 
+## Releasing
+
+`docs/RELEASE.md`: publish through the tag, never with `twine` — a token upload has no PEP 740 provenance
+and the file is immutable, so the gap cannot be fixed later (3.33.1–3.34.1 are in that state).
+
 ## Data and trust, per control
 
 `docs/data-and-trust.md` lists every control with the file that performs it and the test that holds it —
