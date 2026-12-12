@@ -153,6 +153,13 @@ gama-l doctor              # 8 checks: parser, checker, examples, ledger, sql, p
 
 
 
+## Data and trust, per control
+
+`docs/data-and-trust.md` lists every control with the file that performs it and the test that holds it —
+and a test (`tests/test_data_and_trust.py`) fails if a file or test named there disappears, so the page
+cannot describe a control that no longer exists. The shape is borrowed from We Lock AI's Lumos, whose
+inventory we thought was the right idea; the anti-rot check is ours.
+
 ## Independently listed
 
 Third parties have indexed this work without being asked: NodeKya grades `gama-decision-os` **A**

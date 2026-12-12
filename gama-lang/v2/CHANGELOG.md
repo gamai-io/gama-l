@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.34.0 — 2026-12-12
+
+- **`docs/data-and-trust.md`**: every control in one table — file, function, what it does, whether it is
+  enforced or opt-in, and the test that holds it — plus a "known limits" table that says what a receipt
+  does not prove. The shape is borrowed from We Lock AI's Lumos; the anti-rot guard is ours:
+  `tests/test_data_and_trust.py` fails if a file or a test named on the page disappears, or if a row loses
+  its columns.
+
+
 ## 3.33.3 — 2026-12-12
 
 - README gains "Independently listed": NodeKya (grade A, 100/100), Glama (`gama-fastpath`), and
