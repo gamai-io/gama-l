@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.34.1 — 2026-12-12
+
+- "Prior art, cited" now names the two works that precede us: arXiv:2606.04104 (Wang, 2026, 20 citations)
+  and Figurelli (Zenodo, 2025, doi:10.5281/zenodo.18012317). Both describe proof-carrying agent actions;
+  the difference we claim is narrower and stays the same — the receipt is produced by the language's own
+  execution, with closing, journal and period lock as operations.
+
+
 ## 3.34.0 — 2026-12-12
 
 - **`docs/data-and-trust.md`**: every control in one table — file, function, what it does, whether it is

@@ -178,6 +178,13 @@ GAMA-L differs in what it is: a language whose own execution emits the receipt, 
 and period lock as first-class operations, rather than a licensing layer applied to someone else's calls.
 We cite it because a reader will find it first, and because "we did not know" is not a defensible claim.
 
+Two more precede us and deserve naming: Zexun Wang, *Proof-Carrying Agent Actions: Model-Agnostic
+Runtime Governance for Heterogeneous Agent Systems* (arXiv:2606.04104, 2026 — 20 citations as of
+2026-12-12) and Rogério Figurelli, *Governed Agentic AI: Proof-Carrying Actions, Scoped Authority, and
+Revocation* (Zenodo, 2025, doi:10.5281/zenodo.18012317). GAMA-L's difference stays the same and is
+narrow: the receipt is produced by the language's own execution, with closing, journal and period lock
+as operations, rather than by a governance layer wrapped around somebody else's calls.
+
 ## Run
 
 ```bash
