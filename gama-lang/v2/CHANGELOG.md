@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.35.0 — 2026-12-13
+
+- **`spec/GAMAB-1.md`** — the reviewer bundle written down: members, the six checks a verifier must
+  perform, the `gama-l.jcs1` rule, and what a verified bundle does not prove.
+- **`spec/verify_gamab.py`** — a second verifier, standard library only, written against the document
+  instead of against the code; Ed25519 is checked only if `cryptography` is installed, and the result
+  says `signature_not_checked` rather than pretending. `tests/test_gamab_spec.py` builds a bundle with
+  `gama_pack` and requires both verifiers to accept it and to reject the same tampered file.
+
+
 ## 3.34.4 — 2026-12-13
 
 - **ORCID 0009-0007-2572-9841** added to the package metadata, the README and a new `CITATION.cff`, so the
