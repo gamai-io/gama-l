@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.36.4 — 2026-12-13
+
+- **Keyless Sigstore signing of the release files** (`cosign sign-blob` with GitHub OIDC), in a `sign` job
+  that runs *after* publish. A second, independent attestation next to PEP 740 provenance: different
+  log, different verifier, same bytes. If signing fails the run is red, but a wheel that provenance
+  already covers is not withheld.
+
+
 ## 3.36.3 — 2026-12-13
 
 - The SBOM lives next to the wheel in the build artifact but must not be uploaded to PyPI: the publish job

@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+# COSIGN_V1: a second, independent attestation next to PEP 740. It runs after publish on purpose: a
+# signing hiccup must not block a release that provenance already covers, but it must leave the run red
+# so nobody claims a signature that does not exist.
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -58,3 +62,27 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist
+
+  sign:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - uses: sigstore/cosign-installer@v3
+      - name: Sign every distribution file (keyless, Sigstore)
+        run: |
+          set -euo pipefail
+          for f in dist/*.whl dist/*.tar.gz; do
+            [ -e "$f" ] || continue
+            cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosign-bundles
+          path: dist/*.sigstore.json
