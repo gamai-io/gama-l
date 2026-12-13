@@ -24,7 +24,7 @@ TIMEOUT = 8
 CHECKS = [
     ("Website", "https://gamai.io/", "the front page"),
     ("Agent page", "https://gamai.io/agent", "pip install gama-l"),
-    ("Bundle verifier", "https://gamai.io/verify.html", "verify a .gamab in the browser"),
+    ("Bundle verifier", "https://gamai.io/gama-l-verify.html", "verify a .gamab or a .ots anchor in the browser"),
     ("security.txt", "https://gamai.io/.well-known/security.txt", "how to report a vulnerability"),
     ("PyPI metadata", "https://pypi.org/pypi/gama-l/json", "latest published version"),
     ("Sigstore Rekor", "https://rekor.sigstore.dev/api/v1/log", "public transparency log"),
