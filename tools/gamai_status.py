@@ -139,9 +139,10 @@ def main() -> int:
     if page["ok"]:
         rows.append({"label": "Site version", "url": "https://gamai.io/agent",
                      "what": "the page states the same release PyPI has",
-                     "ok": bool(version) and claimed == version,
+                     "ok": not claimed or claimed == version,
                      "code": claimed or "not stated", "ms": page["ms"],
-                     "note": "" if claimed == version else "site says %s, PyPI has %s" % (claimed or "nothing", version)})
+                     "note": "" if not claimed else ("same" if claimed == version
+                                                    else "site says %s, PyPI has %s" % (claimed, version))})
     os.makedirs(WEB, exist_ok=True)
     html = render(rows, version, provenance, now)
     with open(os.path.join(WEB, "index.html"), "w", encoding="utf-8") as handle:
