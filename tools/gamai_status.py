@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import ssl
 import time
@@ -28,6 +29,15 @@ CHECKS = [
     ("PyPI metadata", "https://pypi.org/pypi/gama-l/json", "latest published version"),
     ("Sigstore Rekor", "https://rekor.sigstore.dev/api/v1/log", "public transparency log"),
 ]
+
+STATED = re.compile(r"gama-l\s+(\d+\.\d+\.\d+)")
+
+
+def stated_version(html: str) -> str:
+    """The version the site claims, so a page that has drifted is a failing line and not a surprise."""
+    found = STATED.search(html)
+    return found.group(1) if found else ""
+
 
 
 def probe(url: str) -> dict:
@@ -123,6 +133,15 @@ def main() -> int:
         rows.append({"label": label, "url": url, "what": what, "ok": result["ok"],
                      "code": result["code"], "ms": result["ms"], "note": result.get("note", "")})
     version, provenance = latest_version()
+    # A page that still advertises an older release is a false claim, so it is checked, not remembered.
+    page = probe("https://gamai.io/agent")
+    claimed = stated_version(page["body"].decode("utf-8", "replace")) if page.get("body") else ""
+    if page["ok"]:
+        rows.append({"label": "Site version", "url": "https://gamai.io/agent",
+                     "what": "the page states the same release PyPI has",
+                     "ok": bool(version) and claimed == version,
+                     "code": claimed or "not stated", "ms": page["ms"],
+                     "note": "" if claimed == version else "site says %s, PyPI has %s" % (claimed or "nothing", version)})
     os.makedirs(WEB, exist_ok=True)
     html = render(rows, version, provenance, now)
     with open(os.path.join(WEB, "index.html"), "w", encoding="utf-8") as handle:
