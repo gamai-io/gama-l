@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.37.0 — 2026-12-13
+
+- **`receipt ots` / `receipt ots-verify`: a time anchor nobody administers.** The ledger head is written to a
+  one-screen head file and submitted to the public OpenTimestamps calendars; the returned `.ots` proof is
+  checked for what it proves *now*. A fresh proof is pending (exit 3), a confirmed one names the Bitcoin
+  block (exit 0), and a missing target or a broken proof is exit 1 — `ots` itself exits 0 in several of
+  those cases, so the states are parsed from its words, not from its exit code.
+- Together with `receipt timestamp` (RFC 3161 TSA) this gives two independent external anchors: one that a
+  company signs, one that a public log records. Neither is called "verified" until the words say so.
+
+
 ## 3.36.4 — 2026-12-13
 
 - **Keyless Sigstore signing of the release files** (`cosign sign-blob` with GitHub OIDC), in a `sign` job

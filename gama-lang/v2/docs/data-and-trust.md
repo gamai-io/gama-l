@@ -25,6 +25,7 @@ a file named here disappears or a test named here is deleted — so this page ca
 | Period lock | `gama_journal.py` `lock_period` / `assert_open` | after a month is closed, an entry dated inside it is `period_locked` and the journal is untouched | always | `tests/test_journal.py` |
 | Reviewer package | `gama_pack.py` `write_bundle` / `verify_bundle` | zip of close + receipts + manifest; a changed byte is `file_changed`; unexpected members refused | always | `tests/test_pack.py` |
 | Browser verification | `docs/verify.html` | manifest digests, every receipt hash, chain, `close_id`, totals and Ed25519 via WebCrypto, offline | always (static page) | `tests/test_verify_html.py` |
+| Bitcoin time anchor | `gama_timestamp.py` `ots_stamp` / `ots_status` | the ledger head is stamped into the public OpenTimestamps calendars; pending is reported as pending, never as confirmed | on request | `tests/test_ots.py` |
 | External time anchor | `gama_timestamp.py` `stamp` / `verify` | an RFC 3161 TSA signs the ledger head; the reply is stored and checked offline | on request | `tests/test_timestamp.py` |
 | Server refuses to sign | `gama_serve.py` `_ledger_op` | `/close`, `/audit`, `/pack`, `/merge` never take a key; signing stays on the CLI | always | `tests/test_serve.py` |
 | Witness publish is dry by default | `gama_witness.py` `publish` | prints exactly what would leave the machine; sends only with `--yes` | always | `tests/test_witness.py` |

@@ -89,6 +89,11 @@ decision, executes once, and emits a receipt that anyone can check offline.
   offline. The honest limit is in the code: the reply carries the TSA's certificate, so verifying against
   that chain proves the token is self-consistent — pin the TSA fingerprint (`--tsa-fingerprint`) to prove
   *who* signed the time
+- **a time nobody administers**: `receipt ots LEDGER` writes a one-screen head file
+  (`gama-l head` / `head …` / `count …`) and submits it to the public OpenTimestamps calendars; the `.ots`
+  proof becomes final when a Bitcoin block commits to it. A fresh proof is **pending**, and the CLI says so
+  with exit code 3 rather than calling it confirmed; `receipt ots-verify proof.ots` re-checks it later and
+  names the block once there is one. Needs the `ots` client (`pip install opentimestamps-client`)
 - **a head you can publish somewhere else**: `receipt publish LEDGER --to URL --key K` prints exactly
   what would leave the machine (`head`, `count`, `at`, `key_id`, Ed25519 signature) and sends nothing
   without `--yes`; `receipt witness-check WITNESS --ledger L` then catches a shortened ledger

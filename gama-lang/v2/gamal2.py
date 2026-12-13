@@ -7508,6 +7508,13 @@ def receipt_main(argv=None) -> int:
     ts.add_argument("path")
     ts.add_argument("--tsa", default=None, help="TSA endpoint (default timestamp.digicert.com)")
     ts.add_argument("--out", default=None)
+    ot = sub.add_parser("ots", help="anchor a ledger head in Bitcoin (OpenTimestamps)")
+    ot.add_argument("path")
+    ot.add_argument("--out", default=None, help="head file to stamp (default <ledger>.head)")
+    ot.add_argument("--no-upgrade", action="store_true", help="skip asking calendars for the Bitcoin attestation")
+    ov = sub.add_parser("ots-verify", help="what does a .ots proof prove now? (0 confirmed, 3 pending, 1 failed)")
+    ov.add_argument("path", help="the .ots proof")
+    ov.add_argument("--target", default=None, help="the stamped head file, if not next to the proof")
     tv = sub.add_parser("timestamp-verify", help="check a stored TSA anchor offline")
     tv.add_argument("path")
     tv.add_argument("--tsa-fingerprint", default=None, help="sha256:… of the TSA certificate")
@@ -7527,6 +7534,33 @@ def receipt_main(argv=None) -> int:
     w.add_argument("--kind", default="mandate", choices=["mandate"])
     w.add_argument("--out", default=None)
     a = ap.parse_args(argv)
+
+    if a.action in ("ots", "ots-verify"):
+        import gama_timestamp
+        if a.action == "ots":
+            if not os.path.exists(a.path):
+                print("receipt ots: no such file: %s" % a.path, file=sys.stderr)
+                return 2
+            records = R.load_records(a.path)
+            head_path = a.out or (a.path + ".head")
+            with open(head_path, "w", encoding="utf-8") as handle:
+                handle.write(gama_timestamp.head_file(records))
+            try:
+                anchor = gama_timestamp.ots_stamp(head_path, upgrade=not a.no_upgrade)
+            except gama_timestamp.TimestampError as exc:
+                print("receipt ots: %s" % exc, file=sys.stderr)
+                return 2
+            anchor["head"], anchor["count"] = ((records[-1].get("sha256") if records else "0" * 64),
+                                               len(records))
+            print(json.dumps(anchor, ensure_ascii=False))
+            return 0 if anchor["state"] == "confirmed" else 3
+        try:
+            status = gama_timestamp.ots_status(a.path, target=a.target)
+        except gama_timestamp.TimestampError as exc:
+            print("receipt ots-verify: %s" % exc, file=sys.stderr)
+            return 2
+        print(json.dumps(status, ensure_ascii=False))
+        return 0 if status["state"] == "confirmed" else (3 if status["state"] == "pending" else 1)
 
     if a.action in ("timestamp", "timestamp-verify"):
         import gama_timestamp

@@ -178,3 +178,98 @@ def _token_fingerprint(reply: bytes) -> str | None:
 def _openssl() -> bool:
     from shutil import which
     return which("openssl") is not None
+
+
+# --------------------------------------------------------------------------- OpenTimestamps
+#
+# A TSA is one company's word with a certificate; Bitcoin is a public log nobody administers. OpenTimestamps
+# submits the file's digest to public calendar servers and gives back a proof that becomes final when a
+# Bitcoin block commits to it — usually within a few hours. It costs nothing and requires no account.
+#
+# Two honest details, both enforced in the parsing below rather than in prose:
+#   * a fresh proof is *pending*, not confirmed. Saying "timestamped" on day zero is a lie with a short life.
+#   * `ots verify` exits 0 even when it could not open the target file, so the exit code is not the answer;
+#     the words are. We parse them and report `unknown` rather than guessing.
+
+
+def ots_available() -> bool:
+    from shutil import which
+    return which("ots") is not None
+
+
+def _require_ots() -> str:
+    from shutil import which
+    found = which("ots")
+    if not found:
+        raise TimestampError("ots_missing",
+                             "the `ots` client is not installed (pip install opentimestamps-client)")
+    return found
+
+
+_BITCOIN_BLOCK = re.compile(r"Bitcoin block (\d+)")
+
+
+def ots_status(proof_path: str, target: str | None = None, timeout: int = 120) -> dict:
+    """Ask the `ots` client what a proof currently proves: pending, confirmed in block N, or failed."""
+    binary = _require_ots()
+    if target is None and str(proof_path).endswith(".ots"):
+        target = str(proof_path)[:-4]
+    if target and not os.path.exists(str(target)):
+        return {"state": "missing_target", "block": None,
+                "detail": "target file is gone: %s" % target}
+    command = [binary, "verify"]
+    flag = _target_flag(binary)
+    if target and flag:
+        command += [flag, str(target)]
+    command.append(str(proof_path))
+    done = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+    text = (done.stdout or "") + (done.stderr or "")
+    if "Could not open target" in text or "can't open" in text:
+        return {"state": "missing_target", "block": None, "detail": text.strip()[:200]}
+    if "Bad attestation" in text or "not complete" in text:
+        return {"state": "failed", "block": None, "detail": text.strip()[:200]}
+    match = _BITCOIN_BLOCK.search(text)
+    if match:
+        return {"state": "confirmed", "block": int(match.group(1)), "detail": text.strip()[:200]}
+    if "Pending confirmation" in text or "pending" in text.lower():
+        return {"state": "pending", "block": None, "detail": text.strip()[:200]}
+    return {"state": "unknown", "block": None, "detail": text.strip()[:200]}
+
+
+def _target_flag(binary: str) -> str | None:
+    """`ots verify` spells the target flag `-f FILE`; ask the client instead of hard-coding a guess."""
+    try:
+        done = subprocess.run([binary, "verify", "--help"], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    text = (done.stdout or "") + (done.stderr or "")
+    return "-f" if "-f FILE" in text else None
+
+
+def ots_stamp(path: str, upgrade: bool = True, timeout: int = 120) -> dict:
+    """Submit `path` to the public calendars; return the anchor record, including what it proves now."""
+    binary = _require_ots()
+    if not os.path.exists(path):
+        raise TimestampError("no_such_file", "no such file: %s" % path)
+    done = subprocess.run([binary, "stamp", str(path)], capture_output=True, text=True, timeout=timeout)
+    proof = str(path) + ".ots"
+    if done.returncode != 0 or not os.path.exists(proof):
+        raise TimestampError("ots_failed", ((done.stderr or done.stdout) or "no proof written").strip()[:200])
+    if upgrade:
+        subprocess.run([binary, "upgrade", proof], capture_output=True, text=True, timeout=timeout)
+    status = ots_status(proof, target=str(path), timeout=timeout)
+    with open(proof, "rb") as handle:
+        raw = handle.read()
+    with open(path, "rb") as handle:
+        target_digest = hashlib.sha256(handle.read()).hexdigest()
+    return {"scheme": "gama-l.ots/1", "target": str(path),
+            "target_sha256": target_digest,
+            "proof": proof, "proof_sha256": hashlib.sha256(raw).hexdigest(), "proof_bytes": len(raw),
+            "state": status["state"], "bitcoin_block": status["block"]}
+
+
+def head_file(records: list[dict]) -> str:
+    """A canonical one-screen statement of "this ledger was here", which is what gets stamped."""
+    head = records[-1].get("sha256") if records else "0" * 64
+    return "gama-l head\nhead %s\ncount %d\n" % (head, len(records))
+
