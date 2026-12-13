@@ -36,7 +36,8 @@ jobs:
         working-directory: gama-lang/v2
         run: python -m build
       - name: SBOM (CycloneDX)
-        run: python3 gama-lang/v2/tools/sbom.py $(ls dist/*.whl | head -1)
+        working-directory: gama-lang/v2
+        run: python3 tools/sbom.py $(ls dist/*.whl | head -1)
       - uses: actions/upload-artifact@v4
         with:
           name: dist

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.36.2 — 2026-12-13
+
+- Fix the SBOM step in the release workflow: the job runs with `working-directory: gama-lang/v2`, so the
+  path must be `tools/sbom.py`, not the repo-relative one (the first attempt failed with a doubled path and
+  published nothing).
+
+
 ## 3.36.1 — 2026-12-13
 
 - **CycloneDX SBOM** (`tools/sbom.py`) generated in the release workflow next to the wheel: one component,
