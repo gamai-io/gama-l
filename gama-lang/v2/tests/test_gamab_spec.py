@@ -16,6 +16,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))          # discovery from the repo root does not add it
 SPEC = ROOT.parents[1] / "spec" / "verify_gamab.py"
 PROGRAM = """
 prove inv1 = { account: "1200", currency: "BAM", amount: "117.00" }
