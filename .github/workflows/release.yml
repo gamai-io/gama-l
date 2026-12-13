@@ -86,3 +86,16 @@ jobs:
         with:
           name: cosign-bundles
           path: dist/*.sigstore.json
+      - name: Anchor the release digests in Bitcoin (OpenTimestamps)
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet opentimestamps-client
+          (cd dist && sha256sum *.whl *.tar.gz | tee SHA256SUMS)
+          ots stamp dist/SHA256SUMS
+          ots info dist/SHA256SUMS.ots | head -6 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ots-anchor
+          path: |
+            dist/SHA256SUMS
+            dist/SHA256SUMS.ots

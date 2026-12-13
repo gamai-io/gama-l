@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.37.1 — 2026-12-13
+
+- Every release now anchors its own digests in Bitcoin: the `sign` job writes `SHA256SUMS`, stamps it with
+  OpenTimestamps and publishes `SHA256SUMS` + `.ots` next to the cosign bundles. Three independent records for
+  the same bytes — PEP 740 provenance, Sigstore log, Bitcoin block — and the third one does not depend on
+  GitHub, Sigstore, or us being reachable.
+
+
 ## 3.37.0 — 2026-12-13
 
 - **`receipt ots` / `receipt ots-verify`: a time anchor nobody administers.** The ledger head is written to a
