@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.36.1 — 2026-12-13
+
+- **CycloneDX SBOM** (`tools/sbom.py`) generated in the release workflow next to the wheel: one component,
+  its SHA-256, Apache-2.0, and `dependencies: none (standard library only)`. A short true bill beats a
+  long invented one. Tested that the hash names the wheel that exists.
+
+
 ## 3.36.0 — 2026-12-13
 
 - **`receipt timestamp` / `receipt timestamp-verify`**: the ledger head goes to an RFC 3161 Time-Stamp
