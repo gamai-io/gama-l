@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.38.0 — 2026-12-13
+
+- **`verify.html` now checks a time anchor too.** Drop a file and its `.ots` proof together and the page
+  parses the OpenTimestamps proof in the tab: header, version, the file hash op, and the digest the proof
+  carries — so a proof for a *different* file is reported as `FAIL` with both digests shown. Attestations are
+  listed (calendar URIs while pending, block height once confirmed). The limit is on the page: the block
+  header is not fetched, so it says "names block N", never "Bitcoin confirmed it".
+- Two formats cost a bug each to learn, and both are noted in the code: the OTS header is 31 bytes (the
+  magic ends with `bf 89 e2 e8 84 e8 92 94`, not at `Proof\x00`), and an attestation payload is wrapped
+  twice — an outer varbytes around an inner varbytes of the URI.
+- **Wrong file, clear error.** `receipt close` on a journal, and `receipt journal-post` on a receipts ledger,
+  used to produce "record 1 does not hash to its own digest" — which reads like corruption. They now say
+  `close_wrong_ledger` and `journal_wrong_file`, with the command that does work; both are in `--explain`.
+  Tests fail on the old code.
+
+
 ## 3.37.1 — 2026-12-13
 
 - Every release now anchors its own digests in Bitcoin: the `sign` job writes `SHA256SUMS`, stamps it with

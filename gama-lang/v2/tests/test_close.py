@@ -26,6 +26,19 @@ class ClosingTests(unittest.TestCase):
         self.ledger = self.dir / "l.jsonl"
         self._write(PROGRAM)
 
+    def test_a_journal_is_not_a_receipts_ledger(self):
+        """Pointing close at a journal must say so, not report a hash mismatch in record 1."""
+        journal = self.dir / "j.jsonl"
+        journal.write_text(json.dumps({"scheme": "gama-l.journal/1", "number": "202612-0001",
+                                       "date": "2026-12-01", "description": "x", "currency": "BAM",
+                                       "lines": [{"account": "kupci", "debit": "1.00"},
+                                                 {"account": "prihodi", "credit": "1.00"}],
+                                       "prev": "GENESIS", "sha256": "0" * 64}) + "\n")
+        with self.assertRaises(C.CloseError) as caught:
+            C.build(str(journal))
+        self.assertEqual(caught.exception.code, "close_wrong_ledger")
+        self.assertIn("journal-balance", caught.exception.message)
+
     def tearDown(self):
         self.tmp.cleanup()
 

@@ -143,6 +143,11 @@ def build(ledger_path: str, start: int | None = None, end: int | None = None,
     if not records:
         raise CloseError("close_empty_period", "the ledger has no receipts")
     for index, record in enumerate(records, 1):
+        if record.get("scheme") == "gama-l.journal/1":
+            raise CloseError("close_wrong_ledger",
+                             "record %d is a journal entry; close sums receipts — a journal is closed with "
+                             "`receipt journal-lock` and read with `receipt journal-balance`" % index)
+    for index, record in enumerate(records, 1):
         if R.record_hash(record) != record.get("sha256"):
             raise CloseError("close_hash_mismatch", "record %d does not hash to its own digest"
                              % index)

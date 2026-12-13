@@ -121,6 +121,14 @@ def post(journal_path: str, entry: dict) -> dict:
         raise JournalError("journal_bad_date", "date must be YYYY-MM-DD") from None
     assert_open(journal_path, date)
     entries = _load(journal_path)
+    # A journal and a receipts ledger are different record types. Appending one into the other produces a file
+    # that neither tool can verify, and the error later is about a hash mismatch — which sends the reader
+    # looking for corruption instead of a wrong path. Refuse at the door.
+    for index, existing in enumerate(entries, 1):
+        if existing.get("scheme") != SCHEME:
+            raise JournalError("journal_wrong_file",
+                              "record %d is not a journal entry (scheme %r): journal-post appends to a journal, "
+                              "not to a receipts ledger" % (index, existing.get("scheme")))
     currency = str(entry.get("currency") or "BAM").upper()
     lines = normalise(entry.get("lines") or [], currency)
     number = "%s-%04d" % (date[:7].replace("-", ""), len(entries) + 1)

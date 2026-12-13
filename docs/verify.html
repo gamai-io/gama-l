@@ -31,11 +31,28 @@
 
 <table id="out" hidden><thead><tr><th>check</th><th>result</th><th>detail</th></tr></thead><tbody></tbody></table>
 
+<h2 style="font-size:1.05rem;margin:2rem 0 .25rem">Time anchor</h2>
+<p class="lead" style="margin-bottom:.6rem">Drop the file <em>and</em> its <code>.ots</code> proof together — for a
+release, <code>SHA256SUMS</code> plus <code>SHA256SUMS.ots</code>. This checks that the proof commits to the bytes
+of the file you dropped, and says whether it is still pending at a calendar or already in a Bitcoin block.</p>
+
+<div id="drop2">
+  <input type="file" id="ots" multiple>
+  <p style="margin:.6rem 0 0"><small>two files: the stamped file and its .ots proof</small></p>
+</div>
+
+<table id="out2" hidden><thead><tr><th>check</th><th>result</th><th>detail</th></tr></thead><tbody></tbody></table>
+
 <footer>
   What this proves: the files are the ones the manifest names, every receipt hashes to its own value,
   the chain links, and the closing total is the sum of the receipts. With a browser that supports
   Ed25519 in WebCrypto, the closing signature is verified against the key inside the bundle.
   What it does not prove: that every receipt that should exist does, or that the amounts are true.
+
+  For the time anchor: the proof is parsed here and its first commitment is compared with the file's SHA-256,
+  so a proof for a different file fails. A pending attestation is shown as <em>pending</em>; a Bitcoin
+  attestation names a block height, but the block header itself is not fetched or checked in this page, so the
+  claim made here is "the proof names block N", not "Bitcoin confirmed it".
 </footer>
 
 <script>
@@ -194,6 +211,144 @@ async function verifyBundle(file) {
   out.appendChild(summary);
 }
 
+
+// ---------------------------------------------------------------- OpenTimestamps proof (.ots)
+// The format is a header, then a tree of operations hanging off the file's digest. We replay the first chain
+// from an empty message: a detached proof starts with `append(<file digest>)`, which is how we can tell that
+// the proof is about *this* file and not another one. Attestations are leaves: a calendar URI (pending) or a
+// block height. The block header is not fetched here, so this page never claims more than the proof says.
+// \x00OpenTimestamps\x00\x00Proof\x00 + 8 fixed bytes; then version, the file hash op, the file digest,
+// then the tree of ops. The digest is why a proof for another file can be told apart offline.
+const OTS_MAGIC = [0x00, 0x4f, 0x70, 0x65, 0x6e, 0x54, 0x69, 0x6d, 0x65, 0x73, 0x74, 0x61, 0x6d, 0x70, 0x73,
+                   0x00, 0x00, 0x50, 0x72, 0x6f, 0x6f, 0x66, 0x00, 0xbf, 0x89, 0xe2, 0xe8, 0x84, 0xe8, 0x92, 0x94];
+const DIGEST_LENGTH = { 0x02: 20, 0x03: 20, 0x08: 32, 0x67: 32 };
+const ATTEST_PENDING = "83dfe30d2ef90c8e";
+const ATTEST_BITCOIN = "0588960d73d71901";
+const ATTEST_LITECOIN = "06869a0d73d71b45";
+
+function hex(bytes) { return [...bytes].map(b => b.toString(16).padStart(2, "0")).join(""); }
+
+function readVarint(bytes, state) {
+  let value = 0, shift = 0;
+  while (true) {
+    if (state.at >= bytes.length) throw new Error("truncated varint");
+    const b = bytes[state.at++];
+    value += (b & 0x7f) * Math.pow(2, shift);
+    if (!(b & 0x80)) return value;
+    shift += 7;
+    if (shift > 63) throw new Error("varint too long");
+  }
+}
+
+function parseOts(bytes) {
+  for (let i = 0; i < OTS_MAGIC.length; i++) {
+    if (bytes[i] !== OTS_MAGIC[i]) throw new Error("not an OpenTimestamps proof (bad header)");
+  }
+  const state = { at: OTS_MAGIC.length };
+  const version = bytes[state.at++];
+  const hashOp = bytes[state.at++];
+  const digestLength = DIGEST_LENGTH[hashOp];
+  if (!digestLength) throw new Error("unsupported file hash op 0x" + hashOp.toString(16));
+  const fileDigest = hex(bytes.subarray(state.at, state.at + digestLength));
+  state.at += digestLength;
+  const found = { version, hashOp, fileDigest, attestations: [] };
+
+  // An attestation is TAG, then the payload wrapped twice: the outer varbytes holds a payload that itself
+  // begins with a varbytes length (see TimeAttestation.serialize). Reading one length only shifts every URI
+  // by a byte, which is exactly how the first version of this parser produced "-https://…".
+  function attestation(state) {
+    const tag = hex(bytes.subarray(state.at, state.at + 8)); state.at += 8;
+    const outer = readVarint(bytes, state);
+    const end = state.at + outer;
+    if (tag === ATTEST_PENDING) {
+      const inner = readVarint(bytes, state);
+      found.attestations.push({ kind: "pending", uri: new TextDecoder().decode(bytes.subarray(state.at, state.at + inner)) });
+    } else if (tag === ATTEST_BITCOIN) {
+      found.attestations.push({ kind: "bitcoin", height: readVarint(bytes, state) });
+    } else if (tag === ATTEST_LITECOIN) {
+      found.attestations.push({ kind: "litecoin", height: readVarint(bytes, state) });
+    } else {
+      found.attestations.push({ kind: "unknown", tag, bytes: outer });
+    }
+    state.at = end;
+  }
+
+  function tag(byte, state, depth) {
+    if (depth > 512) throw new Error("proof nests too deeply");
+    if (state.at >= bytes.length) throw new Error("proof ends early");
+    if (byte === 0x00) { attestation(state); return; }        // leaf
+    if (byte === 0xf0 || byte === 0xf1) {                      // append / prepend
+      const length = readVarint(bytes, state);
+      state.at += length;
+    } else if (byte === 0xf2 || byte === 0xf3) {               // reverse / hexlify
+      // unary; nothing to read
+    } else if (DIGEST_LENGTH[byte]) {                          // hashes
+      // unary; nothing to read
+    } else {
+      throw new Error("unknown op 0x" + byte.toString(16));
+    }
+    node(state, depth + 1);
+  }
+
+  function node(state, depth) {
+    let byte = bytes[state.at++];
+    while (byte === 0xff) {                                     // fork: the next tag is a sibling
+      tag(bytes[state.at++], state, depth);
+      byte = bytes[state.at++];
+    }
+    tag(byte, state, depth);
+  }
+
+  node(state, 0);
+  return found;
+}
+
+async function verifyAnchor(files) {
+  const body = document.getElementById("out2").querySelector("tbody");
+  body.innerHTML = "";
+  const put = (name, result, detail) => {
+    document.getElementById("out2").hidden = false;
+    const tr = document.createElement("tr");
+    const cls = result === "PASS" ? "ok" : result === "FAIL" ? "bad" : "skip";
+    tr.innerHTML = `<td>${name}</td><td class="${cls}">${result}</td><td>${detail || ""}</td>`;
+    body.appendChild(tr);
+  };
+  const proofs = files.filter(f => f.name.endsWith(".ots"));
+  const targets = files.filter(f => !f.name.endsWith(".ots"));
+  if (proofs.length !== 1 || targets.length !== 1) {
+    put("input", "SKIP", "drop exactly one file and one .ots proof");
+    return;
+  }
+  const targetBytes = new Uint8Array(await targets[0].arrayBuffer());
+  const proofBytes = new Uint8Array(await proofs[0].arrayBuffer());
+  const digest = await sha256(targetBytes);
+  let proof;
+  try { proof = parseOts(proofBytes); }
+  catch (exc) { put("proof", "FAIL", exc.message); return; }
+  put("proof", "PASS", `format v${proof.version}, ${proof.attestations.length} attestation(s)`);
+  put("commits to this file", proof.fileDigest === digest ? "PASS" : "FAIL",
+      proof.fileDigest === digest
+        ? "the proof carries sha256(" + targets[0].name + ")"
+        : `proof is for ${proof.fileDigest.slice(0, 16)}…, file is ${digest.slice(0, 16)}…`);
+
+  const pending = proof.attestations.filter(a => a.kind === "pending");
+  const bitcoin = proof.attestations.filter(a => a.kind === "bitcoin");
+  if (bitcoin.length) {
+    put("bitcoin block", "SKIP",
+        "names block " + bitcoin.map(a => a.height).join(", ") + " — the header is not fetched here");
+  } else if (pending.length) {
+    put("bitcoin block", "SKIP", "still pending at " + pending.length + " calendar(s)");
+  } else {
+    put("bitcoin block", "FAIL", "no attestation at all: this proof proves nothing yet");
+  }
+  if (pending.length) {
+    put("calendars", "SKIP", pending.map(a => a.uri.replace(/^https:\/\//, "")).join(", "));
+  }
+  const verdict = [...body.querySelectorAll("td.bad")].length;
+  put("verdict", verdict ? "FAIL" : "PASS",
+      verdict ? verdict + " check(s) failed" : "the proof is about these bytes");
+}
+
 const input = document.getElementById("file");
 input.addEventListener("change", () => { if (input.files[0]) verifyBundle(input.files[0]); });
 
@@ -201,6 +356,14 @@ const drop = document.getElementById("drop");
 for (const type of ["dragenter", "dragover"]) drop.addEventListener(type, e => { e.preventDefault(); drop.classList.add("over"); });
 for (const type of ["dragleave", "drop"]) drop.addEventListener(type, e => { e.preventDefault(); drop.classList.remove("over"); });
 drop.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) verifyBundle(f); });
+
+const otsInput = document.getElementById("ots");
+otsInput.addEventListener("change", () => { if (otsInput.files.length) verifyAnchor([...otsInput.files]); });
+
+const drop2 = document.getElementById("drop2");
+for (const type of ["dragenter", "dragover"]) drop2.addEventListener(type, e => { e.preventDefault(); drop2.classList.add("over"); });
+for (const type of ["dragleave", "drop"]) drop2.addEventListener(type, e => { e.preventDefault(); drop2.classList.remove("over"); });
+drop2.addEventListener("drop", e => { if (e.dataTransfer.files.length) verifyAnchor([...e.dataTransfer.files]); });
 </script>
 </body>
 </html>

@@ -33,6 +33,16 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(second["prev"], first["sha256"])
         self.assertEqual(J.verify(self.journal)["ok"], True)
 
+    def test_a_receipts_ledger_is_not_a_journal(self):
+        """Appending a journal entry to a receipts ledger makes a file no tool can verify; refuse it."""
+        receipts = str(Path(self.tmp.name) / "ledger.jsonl")
+        Path(receipts).write_text(json.dumps({"name": "a", "value": {"x": 1}, "prev": "GENESIS",
+                                              "sha256": "0" * 64}) + "\n")
+        with self.assertRaises(J.JournalError) as caught:
+            J.post(receipts, ENTRY)
+        self.assertEqual(caught.exception.code, "journal_wrong_file")
+        self.assertIn("receipts ledger", caught.exception.message)
+
     def test_an_unbalanced_entry_is_refused(self):
         bad = {"date": "2026-12-01", "lines": [{"account": "1", "debit": "10.00"},
                                                {"account": "2", "credit": "9.00"}]}
