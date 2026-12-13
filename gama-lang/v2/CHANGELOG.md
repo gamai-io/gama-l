@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.34.4 — 2026-12-13
+
+- **ORCID 0009-0007-2572-9841** added to the package metadata, the README and a new `CITATION.cff`, so the
+  work has one persistent author identity instead of a name that can collide. OpenAlex had 24 of our Zenodo
+  records under a person id with no ORCID attached; this is the handle that fixes that mapping over time.
+
+
 ## 3.34.3 — 2026-12-12
 
 - **`docs/RELEASE.md`**: the rule we learned the hard way — publish through the tag, never with `twine`;

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gama-l"
-version = "3.34.3"
+version = "3.34.4"
 description = "A small typed language for auditable actions: Ed25519 receipts, closing records, journal with period lock, one-file reviewer bundles, SM2/SM3 and GOST verification."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -24,6 +24,7 @@ Issues = "https://github.com/gamai-io/gama-l/issues"
 Writing = "https://dev.to/renatoschustdot"
 X = "https://x.com/gamai_io"
 Site = "https://gamai.io"
+ORCID = "https://orcid.org/0009-0007-2572-9841"
 
 [project.scripts]
 gama-l = "gama_cli:main"

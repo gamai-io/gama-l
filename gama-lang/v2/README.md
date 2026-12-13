@@ -1,5 +1,7 @@
 # GAMA-L
 
+Author ORCID: [0009-0007-2572-9841](https://orcid.org/0009-0007-2572-9841)
+
 A small typed language for auditable business actions: one `.gm` file reads SQL, asks for a human
 decision, executes once, and emits a receipt that anyone can check offline.
 

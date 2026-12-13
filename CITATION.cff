@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use GAMA-L in academic work, cite this repository and the ORCID below."
+title: "GAMA-L: a small typed language for auditable actions"
+type: software
+license: Apache-2.0
+repository-code: "https://github.com/gamai-io/gama-l"
+url: "https://pypi.org/project/gama-l/"
+authors:
+  - family-names: "Šuster"
+    given-names: "Renato"
+    orcid: "https://orcid.org/0009-0007-2572-9841"
+keywords:
+  - verifiable receipts
+  - AI agents
+  - programming language
+  - audit
+  - Ed25519
+version: "3.34.4"
+date-released: "2026-12-13"
