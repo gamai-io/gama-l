@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.36.3 — 2026-12-13
+
+- The SBOM lives next to the wheel in the build artifact but must not be uploaded to PyPI: the publish job
+  now removes `dist/*.cdx.json` first (`InvalidDistribution: Unknown distribution` came from exactly that).
+  Third try, and the first one where the SBOM exists without breaking the release.
+
+
 ## 3.36.2 — 2026-12-13
 
 - Fix the SBOM step in the release workflow: the job runs with `working-directory: gama-lang/v2`, so the

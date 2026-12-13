@@ -53,6 +53,8 @@ jobs:
         with:
           name: dist
           path: dist
+      - name: Keep the SBOM out of the upload set
+        run: rm -f dist/*.cdx.json
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist
