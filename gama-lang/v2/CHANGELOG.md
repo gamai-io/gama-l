@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.36.0 — 2026-12-13
+
+- **`receipt timestamp` / `receipt timestamp-verify`**: the ledger head goes to an RFC 3161 Time-Stamp
+  Authority and its signed reply is stored with the anchor (`gama_timestamp.py`). The request DER is built
+  in-process (no `openssl` needed to ask), the reply is parsed for status and `gen_time`, and verification
+  is offline: the stored reply must hash to the stored digest, grant, and name the same time.
+- The limit is stated where it belongs: a reply carries the TSA's own certificate, so verifying against
+  that chain proves the token is self-consistent, not that the TSA is the one you expected. Pin the
+  certificate with `--tsa-fingerprint` for that. A network test is marked skipped rather than faked.
+
+
 ## 3.35.0 — 2026-12-13
 
 - **`spec/GAMAB-1.md`** — the reviewer bundle written down: members, the six checks a verifier must

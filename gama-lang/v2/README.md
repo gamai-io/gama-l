@@ -84,6 +84,11 @@ decision, executes once, and emits a receipt that anyone can check offline.
   `close.json`, the exact `receipts.jsonl` it sums, and a `manifest.json` of their sha256 and sizes;
   `receipt close-pack-verify DIR` recomputes the closing from the receipts alone and names any file
   that changed (`file_changed: receipts.jsonl`) — no access to the original ledger needed
+- **a time you do not control**: `receipt timestamp LEDGER --out tsa.json` sends the ledger head to an
+  RFC 3161 Time-Stamp Authority and stores its signed reply; `receipt timestamp-verify tsa.json` checks it
+  offline. The honest limit is in the code: the reply carries the TSA's certificate, so verifying against
+  that chain proves the token is self-consistent — pin the TSA fingerprint (`--tsa-fingerprint`) to prove
+  *who* signed the time
 - **a head you can publish somewhere else**: `receipt publish LEDGER --to URL --key K` prints exactly
   what would leave the machine (`head`, `count`, `at`, `key_id`, Ed25519 signature) and sends nothing
   without `--yes`; `receipt witness-check WITNESS --ledger L` then catches a shortened ledger

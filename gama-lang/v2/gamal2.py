@@ -7504,6 +7504,13 @@ def receipt_main(argv=None) -> int:
     ds = sub.add_parser("doc-scan", help="verify a document QR, optionally against a pinned key")
     ds.add_argument("payload")
     ds.add_argument("--pubkey", default=None)
+    ts = sub.add_parser("timestamp", help="ask a TSA to sign the ledger head (RFC 3161)")
+    ts.add_argument("path")
+    ts.add_argument("--tsa", default=None, help="TSA endpoint (default timestamp.digicert.com)")
+    ts.add_argument("--out", default=None)
+    tv = sub.add_parser("timestamp-verify", help="check a stored TSA anchor offline")
+    tv.add_argument("path")
+    tv.add_argument("--tsa-fingerprint", default=None, help="sha256:… of the TSA certificate")
     an = sub.add_parser("anchor", help="write {head, count, at} for a ledger so truncation is visible")
     an.add_argument("path")
     an.add_argument("--out", default=None)
@@ -7520,6 +7527,35 @@ def receipt_main(argv=None) -> int:
     w.add_argument("--kind", default="mandate", choices=["mandate"])
     w.add_argument("--out", default=None)
     a = ap.parse_args(argv)
+
+    if a.action in ("timestamp", "timestamp-verify"):
+        import gama_timestamp
+        if a.action == "timestamp":
+            if not os.path.exists(a.path):
+                print("receipt timestamp: no such file: %s" % a.path, file=sys.stderr)
+                return 2
+            records = R.load_records(a.path)
+            head = records[-1].get("sha256") if records else "0" * 64
+            try:
+                anchor = gama_timestamp.stamp(head, a.tsa or gama_timestamp.DEFAULT_TSA)
+            except gama_timestamp.TimestampError as exc:
+                print("receipt timestamp: %s" % exc, file=sys.stderr)
+                return 2
+            anchor["count"] = len(records)
+            text = json.dumps(anchor, ensure_ascii=False)
+            if a.out:
+                with open(a.out, "w", encoding="utf-8") as fh:
+                    fh.write(text + "\n")
+            print(text)
+            return 0
+        try:
+            anchor = json.loads(pathlib.Path(a.path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print("receipt timestamp-verify: %s" % exc, file=sys.stderr)
+            return 2
+        result = gama_timestamp.verify(anchor, a.tsa_fingerprint)
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["ok"] else 1
 
     if a.action == "anchor":
         if not os.path.exists(a.path):
